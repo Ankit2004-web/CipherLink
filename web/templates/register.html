@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Register · SecureChat{% endblock %}
+{% block body %}
+<main class="auth-shell">
+  <section class="auth-hero">
+    <p class="eyebrow">Get started</p>
+    <h1>SecureChat</h1>
+    <p class="lede">Create your account. We generate a personal RSA key pair and lock the private key with your password.</p>
+  </section>
+
+  <section class="auth-card">
+    <h2>Create account</h2>
+    <p class="card-sub">Username min 3 chars · Password min 6 chars</p>
+    {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+    <form method="post" class="auth-form">
+      <label>Username
+        <input type="text" name="username" required minlength="3" autocomplete="username" />
+      </label>
+      <label>Password
+        <input type="password" name="password" required minlength="6" autocomplete="new-password" />
+      </label>
+      <label>Confirm password
+        <input type="password" name="confirm" required minlength="6" autocomplete="new-password" />
+      </label>
+      <button type="submit" class="btn primary">Register &amp; Generate Keys</button>
+    </form>
+    <p class="switch">Already registered? <a href="{{ url_for('login') }}">Login</a></p>
+  </section>
+</main>
+{% endblock %}

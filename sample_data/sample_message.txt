@@ -1,0 +1,4 @@
+Hello Student!
+This is a sample message for the Encryption System mini project.
+Confidential: Software Engineering Principles Applied.
+Keep this data secure using Caesar Cipher.

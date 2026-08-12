@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Chat · SecureChat{% endblock %}
+{% block body %}
+<div class="chat-app">
+  <aside class="sidebar">
+    <div class="brand-block">
+      <div class="brand">SecureChat</div>
+      <div class="you">Signed in as <strong>{{ username }}</strong></div>
+    </div>
+    <div class="sidebar-head">
+      <span>Contacts</span>
+      <button id="refreshContacts" class="ghost-btn" type="button">Refresh</button>
+    </div>
+    <ul id="contactList" class="contact-list">
+      {% for c in contacts %}
+      <li><button type="button" class="contact-btn" data-username="{{ c.username }}">{{ c.username }}</button></li>
+      {% else %}
+      <li class="empty">No other users yet. Ask a friend to register.</li>
+      {% endfor %}
+    </ul>
+    <div class="sidebar-foot">
+      <div class="lock-note">AES-256-GCM · RSA-OAEP</div>
+      <a class="btn subtle" href="{{ url_for('logout') }}">Logout</a>
+    </div>
+  </aside>
+
+  <section class="chat-pane">
+    <header class="chat-header">
+      <div>
+        <h1 id="chatTitle">Select a contact</h1>
+        <p id="chatSub">Your messages stay encrypted in storage.</p>
+      </div>
+      <div class="live-pill">Live</div>
+    </header>
+
+    <div id="messageList" class="message-list">
+      <div class="placeholder">
+        Choose someone from the left to start a private encrypted conversation.
+      </div>
+    </div>
+
+    <form id="composer" class="composer">
+      <input id="messageInput" type="text" placeholder="Type an encrypted message…" autocomplete="off" disabled />
+      <button class="btn primary" type="submit" disabled id="sendBtn">Send</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  window.SECURECHAT = { currentUser: {{ username|tojson }} };
+</script>
+<script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+{% endblock %}
