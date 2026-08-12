@@ -1,32 +1,45 @@
 {% extends "base.html" %}
 {% block title %}Login · CipherLink{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block body %}
-<main class="auth-shell">
-  <section class="auth-hero">
-    <p class="eyebrow">Encrypted Messaging</p>
-    <h1>CipherLink</h1>
-    <p class="lede">Login and message other users. Messages are encrypted with AES-256-GCM and RSA-OAEP so outsiders cannot read them.</p>
-    <ul class="feature-list">
-      <li>Private user accounts</li>
-      <li>End-to-end style hybrid encryption</li>
-      <li>Ciphertext-only message storage</li>
-    </ul>
+<main class="auth-layout">
+  <section class="auth-brand">
+    <div class="brand-banner" role="img" aria-label="Encryption System">
+      <img src="{{ url_for('static', filename='img/brand-banner.png') }}" alt="Encryption System" />
+    </div>
+    <div class="brand-copy">
+      <div class="brand-mark">
+        <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="52" height="52" />
+        <div>
+          <p class="eyebrow">Encryption System</p>
+          <h1>CipherLink</h1>
+        </div>
+      </div>
+      <p class="lede">Professional encrypted messaging for private conversations. Your messages stay protected with AES-256-GCM and RSA-OAEP.</p>
+      <ul class="feature-list">
+        <li>Secure login with protected keys</li>
+        <li>Private chat between registered users</li>
+        <li>Ciphertext-only message storage</li>
+      </ul>
+    </div>
   </section>
 
-  <section class="auth-card">
-    <h2>Welcome back</h2>
-    <p class="card-sub">Sign in to unlock your keys and start chatting.</p>
-    {% if error %}<div class="alert">{{ error }}</div>{% endif %}
-    <form method="post" class="auth-form">
-      <label>Username
-        <input type="text" name="username" required autocomplete="username" />
-      </label>
-      <label>Password
-        <input type="password" name="password" required autocomplete="current-password" />
-      </label>
-      <button type="submit" class="btn primary">Login</button>
-    </form>
-    <p class="switch">New here? <a href="{{ url_for('register') }}">Create an account</a></p>
+  <section class="auth-panel">
+    <div class="auth-card">
+      <h2>Welcome back</h2>
+      <p class="card-sub">Sign in to unlock your encryption keys and continue chatting.</p>
+      {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+      <form method="post" class="auth-form">
+        <label>Username
+          <input type="text" name="username" required autocomplete="username" placeholder="Enter username" />
+        </label>
+        <label>Password
+          <input type="password" name="password" required autocomplete="current-password" placeholder="Enter password" />
+        </label>
+        <button type="submit" class="btn primary">Login</button>
+      </form>
+      <p class="switch">New here? <a href="{{ url_for('register') }}">Create an account</a></p>
+    </div>
   </section>
 </main>
 {% endblock %}

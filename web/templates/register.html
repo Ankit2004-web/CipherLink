@@ -1,30 +1,48 @@
 {% extends "base.html" %}
 {% block title %}Register · CipherLink{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block body %}
-<main class="auth-shell">
-  <section class="auth-hero">
-    <p class="eyebrow">Get started</p>
-    <h1>CipherLink</h1>
-    <p class="lede">Create your account. We generate a personal RSA key pair and lock the private key with your password.</p>
+<main class="auth-layout">
+  <section class="auth-brand">
+    <div class="brand-banner" role="img" aria-label="Encryption System">
+      <img src="{{ url_for('static', filename='img/brand-banner.png') }}" alt="Encryption System" />
+    </div>
+    <div class="brand-copy">
+      <div class="brand-mark">
+        <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="52" height="52" />
+        <div>
+          <p class="eyebrow">Encryption System</p>
+          <h1>CipherLink</h1>
+        </div>
+      </div>
+      <p class="lede">Create your secure account. CipherLink generates a personal RSA key pair and locks your private key with your password.</p>
+      <ul class="feature-list">
+        <li>RSA-2048 key pair per user</li>
+        <li>Password-protected private key</li>
+        <li>Ready for encrypted chat instantly</li>
+      </ul>
+    </div>
   </section>
 
-  <section class="auth-card">
-    <h2>Create account</h2>
-    <p class="card-sub">Username min 3 chars · Password min 6 chars</p>
-    {% if error %}<div class="alert">{{ error }}</div>{% endif %}
-    <form method="post" class="auth-form">
-      <label>Username
-        <input type="text" name="username" required minlength="3" autocomplete="username" />
-      </label>
-      <label>Password
-        <input type="password" name="password" required minlength="6" autocomplete="new-password" />
-      </label>
-      <label>Confirm password
-        <input type="password" name="confirm" required minlength="6" autocomplete="new-password" />
-      </label>
-      <button type="submit" class="btn primary">Register &amp; Generate Keys</button>
-    </form>
-    <p class="switch">Already registered? <a href="{{ url_for('login') }}">Login</a></p>
+  <section class="auth-panel">
+    <div class="auth-card">
+      <h2>Create account</h2>
+      <p class="card-sub">Username min 3 characters · Password min 6 characters</p>
+      {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+      <form method="post" class="auth-form">
+        <label>Username
+          <input type="text" name="username" required minlength="3" autocomplete="username" placeholder="Choose username" />
+        </label>
+        <label>Password
+          <input type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="Create password" />
+        </label>
+        <label>Confirm password
+          <input type="password" name="confirm" required minlength="6" autocomplete="new-password" placeholder="Confirm password" />
+        </label>
+        <button type="submit" class="btn primary">Register &amp; Generate Keys</button>
+      </form>
+      <p class="switch">Already registered? <a href="{{ url_for('login') }}">Login</a></p>
+    </div>
   </section>
 </main>
 {% endblock %}
