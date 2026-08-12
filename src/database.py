@@ -26,6 +26,9 @@ class UserRecord:
     public_pem: str
     private_pem_encrypted: str
     private_key_salt: str
+    auth_provider: str = "password"
+    google_sub: str | None = None
+    email: str | None = None
 
 
 @dataclass
@@ -97,6 +100,19 @@ class Database:
                 ON messages(sender_id, recipient_id, created_at);
                 """
             )
+            self._ensure_column(conn, "users", "auth_provider", "TEXT NOT NULL DEFAULT 'password'")
+            self._ensure_column(conn, "users", "google_sub", "TEXT")
+            self._ensure_column(conn, "users", "email", "TEXT")
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub "
+                "ON users(google_sub) WHERE google_sub IS NOT NULL"
+            )
+
+    @staticmethod
+    def _ensure_column(conn: sqlite3.Connection, table: str, column: str, decl: str) -> None:
+        cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
     def create_user(
         self,
@@ -106,6 +122,10 @@ class Database:
         public_pem: str,
         private_pem_encrypted: str,
         private_key_salt: str,
+        *,
+        auth_provider: str = "password",
+        google_sub: str | None = None,
+        email: str | None = None,
     ) -> UserRecord:
         now = datetime.now(timezone.utc).isoformat()
         with self._connection() as conn:
@@ -113,8 +133,9 @@ class Database:
                 """
                 INSERT INTO users (
                     username, password_hash, password_salt,
-                    public_pem, private_pem_encrypted, private_key_salt, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    public_pem, private_pem_encrypted, private_key_salt, created_at,
+                    auth_provider, google_sub, email
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     username.strip(),
@@ -124,6 +145,9 @@ class Database:
                     private_pem_encrypted,
                     private_key_salt,
                     now,
+                    auth_provider,
+                    google_sub,
+                    email,
                 ),
             )
             user_id = int(cur.lastrowid)
@@ -136,6 +160,14 @@ class Database:
             row = conn.execute(
                 "SELECT * FROM users WHERE username = ? COLLATE NOCASE",
                 (username.strip(),),
+            ).fetchone()
+        return self._row_to_user(row) if row else None
+
+    def get_user_by_google_sub(self, google_sub: str) -> UserRecord | None:
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM users WHERE google_sub = ?",
+                (google_sub,),
             ).fetchone()
         return self._row_to_user(row) if row else None
 
@@ -202,6 +234,7 @@ class Database:
 
     @staticmethod
     def _row_to_user(row: sqlite3.Row) -> UserRecord:
+        keys = row.keys()
         return UserRecord(
             id=row["id"],
             username=row["username"],
@@ -210,6 +243,9 @@ class Database:
             public_pem=row["public_pem"],
             private_pem_encrypted=row["private_pem_encrypted"],
             private_key_salt=row["private_key_salt"],
+            auth_provider=row["auth_provider"] if "auth_provider" in keys else "password",
+            google_sub=row["google_sub"] if "google_sub" in keys else None,
+            email=row["email"] if "email" in keys else None,
         )
 
     @staticmethod

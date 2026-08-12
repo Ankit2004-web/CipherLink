@@ -2,52 +2,62 @@
 {% block title %}Chat · CipherLink{% endblock %}
 {% block body_class %}chat-page{% endblock %}
 {% block body %}
-<div class="chat-app">
-  <aside class="sidebar">
-    <div class="brand-block">
-      <img class="sidebar-logo" src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="40" height="40" />
-      <div>
-        <div class="brand">CipherLink</div>
-        <div class="you">Signed in as <strong>{{ username }}</strong></div>
+<div class="app-shell">
+  <aside class="rail">
+    <div class="rail-top">
+      <div class="rail-brand">
+        <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="36" height="36" />
+        <div>
+          <strong>CipherLink</strong>
+          <span>{{ username }}</span>
+        </div>
       </div>
+      <a class="logout-link" href="{{ url_for('logout') }}">Logout</a>
     </div>
 
-    <div class="sidebar-head">
-      <span>Contacts</span>
-      <button id="refreshContacts" class="ghost-btn" type="button">Refresh</button>
+    <div class="rail-section">
+      <div class="rail-label">
+        <span>People</span>
+        <button id="refreshContacts" type="button" class="text-btn">Refresh</button>
+      </div>
+      <ul id="contactList" class="people">
+        {% for c in contacts %}
+        <li>
+          <button type="button" class="person" data-username="{{ c.username }}">
+            <span class="avatar" aria-hidden="true">{{ c.username[:1]|upper }}</span>
+            <span class="person-meta">
+              <span class="person-name">{{ c.username }}</span>
+              <span class="person-sub">Encrypted chat</span>
+            </span>
+          </button>
+        </li>
+        {% else %}
+        <li class="empty">No other users yet. Ask someone to register.</li>
+        {% endfor %}
+      </ul>
     </div>
 
-    <ul id="contactList" class="contact-list">
-      {% for c in contacts %}
-      <li><button type="button" class="contact-btn" data-username="{{ c.username }}">{{ c.username }}</button></li>
-      {% else %}
-      <li class="empty">No other users yet. Ask a friend to register.</li>
-      {% endfor %}
-    </ul>
-
-    <div class="sidebar-foot">
-      <div class="lock-note">AES-256-GCM · RSA-OAEP</div>
-      <a class="btn subtle" href="{{ url_for('logout') }}">Logout</a>
-    </div>
+    <div class="rail-foot">Protected with AES-256-GCM + RSA-OAEP</div>
   </aside>
 
-  <section class="chat-pane">
-    <header class="chat-header">
+  <section class="workspace">
+    <header class="workspace-head">
       <div>
-        <h1 id="chatTitle">Select a contact</h1>
-        <p id="chatSub">Your messages stay encrypted in storage.</p>
+        <h1 id="chatTitle">Select a conversation</h1>
+        <p id="chatSub">Messages are encrypted before they are stored.</p>
       </div>
-      <div class="live-pill"><span class="pulse"></span> Live</div>
+      <div class="status-chip"><i></i> Connected</div>
     </header>
 
-    <div id="messageList" class="message-list">
-      <div class="placeholder">
-        Choose someone from the left to start a private encrypted conversation.
+    <div id="messageList" class="thread">
+      <div class="empty-thread">
+        <h3>Your secure inbox</h3>
+        <p>Pick a contact on the left to start a private conversation.</p>
       </div>
     </div>
 
     <form id="composer" class="composer">
-      <input id="messageInput" type="text" placeholder="Type an encrypted message…" autocomplete="off" disabled />
+      <input id="messageInput" type="text" placeholder="Write a message…" autocomplete="off" disabled />
       <button class="btn primary" type="submit" disabled id="sendBtn">Send</button>
     </form>
   </section>

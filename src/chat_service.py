@@ -4,6 +4,11 @@ Application service layer for secure encrypted messaging.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
+import re
+import secrets
 from dataclasses import dataclass
 
 from cryptography.hazmat.primitives import serialization
@@ -11,6 +16,7 @@ from cryptography.hazmat.primitives import serialization
 from . import crypto_engine
 from .crypto_engine import EncryptedMessage
 from .database import Database, UserRecord
+from .google_auth import GoogleProfile, verify_google_id_token
 
 
 class ChatError(Exception):
@@ -73,6 +79,8 @@ class ChatService:
         user = self.db.get_user_by_username(username)
         if user is None:
             raise ChatError("User not found. Please register first.")
+        if user.auth_provider == "google":
+            raise ChatError("This account uses Google Sign-In. Please continue with Google.")
         if not crypto_engine.verify_password(password, user.password_hash, user.password_salt):
             raise ChatError("Incorrect password.")
         try:
@@ -82,6 +90,64 @@ class ChatService:
         except Exception as exc:
             raise ChatError("Could not unlock encryption keys. Wrong password?") from exc
         return Session(user=user, private_key=private_key)
+
+    def login_with_google(self, credential: str) -> Session:
+        """Create or resume a CipherLink session from a Google ID token."""
+        try:
+            profile = verify_google_id_token(credential)
+        except ValueError as exc:
+            raise ChatError(str(exc)) from exc
+
+        user = self.db.get_user_by_google_sub(profile.subject)
+        unlock_secret = self._google_unlock_secret(profile.subject)
+
+        if user is None:
+            username = self._unique_username_from_google(profile)
+            # Unusable password hash so password login cannot succeed for Google accounts.
+            pwd_hash, pwd_salt = crypto_engine.hash_password(secrets.token_urlsafe(48))
+            keys = crypto_engine.generate_user_keypair(unlock_secret)
+            user = self.db.create_user(
+                username=username,
+                password_hash=pwd_hash,
+                password_salt=pwd_salt,
+                public_pem=keys.public_pem,
+                private_pem_encrypted=keys.private_pem_encrypted,
+                private_key_salt=keys.kdf_salt_b64,
+                auth_provider="google",
+                google_sub=profile.subject,
+                email=profile.email,
+            )
+
+        try:
+            private_key = crypto_engine.unlock_private_key(
+                unlock_secret, user.private_pem_encrypted, user.private_key_salt
+            )
+        except Exception as exc:
+            raise ChatError("Could not unlock encryption keys for this Google account.") from exc
+        return Session(user=user, private_key=private_key)
+
+    @staticmethod
+    def _google_unlock_secret(google_sub: str) -> str:
+        """
+        Derive a server-side key-wrapping secret for Google users.
+
+        Not a user password — used only to lock/unlock the RSA private key blob.
+        """
+        root = os.environ.get("SECRET_KEY", "CipherLink-dev-change-me").encode("utf-8")
+        digest = hmac.new(root, f"google:{google_sub}".encode("utf-8"), hashlib.sha256).hexdigest()
+        return digest
+
+    def _unique_username_from_google(self, profile: GoogleProfile) -> str:
+        base = re.sub(r"[^a-zA-Z0-9_]", "", (profile.email.split("@")[0] or "user"))
+        base = (base or "user")[:20]
+        if len(base) < 3:
+            base = f"user{base}"
+        candidate = base
+        n = 1
+        while self.db.get_user_by_username(candidate):
+            n += 1
+            candidate = f"{base}{n}"
+        return candidate
 
     def restore_session(self, user_id: int, private_pem: str) -> Session:
         """Rebuild a chat session from values stored in a web session."""

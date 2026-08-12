@@ -14,37 +14,21 @@
 
   function formatTime(iso) {
     try {
-      return new Date(iso).toLocaleString();
+      return new Date(iso).toLocaleString([], {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
     } catch {
       return iso;
     }
   }
 
   function setActiveButton(username) {
-    contactList.querySelectorAll(".contact-btn").forEach((btn) => {
+    contactList.querySelectorAll(".person").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.username === username);
     });
-  }
-
-  function renderMessages(messages) {
-    if (!activeContact) return;
-    if (messages.length === lastCount) return;
-    lastCount = messages.length;
-
-    if (!messages.length) {
-      messageList.innerHTML =
-        `<div class="placeholder">No messages yet. Say hello to <strong>${activeContact}</strong> — it will be encrypted.</div>`;
-      return;
-    }
-
-    messageList.innerHTML = messages
-      .map((m) => {
-        const cls = m.mine ? "mine" : "theirs";
-        const who = m.mine ? "You" : m.sender;
-        return `<div class="bubble ${cls}"><span class="meta">${who} · ${formatTime(m.created_at)}</span>${escapeHtml(m.text)}</div>`;
-      })
-      .join("");
-    messageList.scrollTop = messageList.scrollHeight;
   }
 
   function escapeHtml(text) {
@@ -55,6 +39,34 @@
       .replaceAll('"', "&quot;");
   }
 
+  function renderMessages(messages) {
+    if (!activeContact) return;
+    if (messages.length === lastCount) return;
+    lastCount = messages.length;
+
+    if (!messages.length) {
+      messageList.innerHTML = `
+        <div class="empty-thread">
+          <h3>No messages yet</h3>
+          <p>Say hello to <strong>${escapeHtml(activeContact)}</strong>. It will be encrypted automatically.</p>
+        </div>`;
+      return;
+    }
+
+    messageList.innerHTML = messages
+      .map((m) => {
+        const cls = m.mine ? "mine" : "theirs";
+        const who = m.mine ? "You" : m.sender;
+        return `
+          <article class="bubble ${cls}">
+            <span class="meta">${escapeHtml(who)} · ${formatTime(m.created_at)}</span>
+            <p>${escapeHtml(m.text)}</p>
+          </article>`;
+      })
+      .join("");
+    messageList.scrollTop = messageList.scrollHeight;
+  }
+
   async function loadMessages(silent = false) {
     if (!activeContact) return;
     try {
@@ -63,10 +75,10 @@
       const data = await res.json();
       renderMessages(data.messages || []);
       if (!silent) {
-        chatSub.textContent = `${data.messages.length} encrypted message(s) · auto-refreshing`;
+        chatSub.textContent = `${data.messages.length} encrypted message(s) · syncing live`;
       }
     } catch {
-      /* ignore transient network errors while polling */
+      /* ignore transient poll errors */
     }
   }
 
@@ -74,8 +86,8 @@
     activeContact = username;
     lastCount = -1;
     setActiveButton(username);
-    chatTitle.textContent = `Chat with ${username}`;
-    chatSub.textContent = "Loading encrypted conversation…";
+    chatTitle.textContent = username;
+    chatSub.textContent = "Opening encrypted conversation…";
     messageInput.disabled = false;
     sendBtn.disabled = false;
     messageInput.focus();
@@ -85,7 +97,7 @@
   }
 
   contactList.addEventListener("click", (event) => {
-    const btn = event.target.closest(".contact-btn");
+    const btn = event.target.closest(".person");
     if (!btn) return;
     selectContact(btn.dataset.username);
   });
@@ -120,14 +132,23 @@
     if (!res.ok) return;
     const data = await res.json();
     if (!data.contacts.length) {
-      contactList.innerHTML = `<li class="empty">No other users yet. Ask a friend to register.</li>`;
+      contactList.innerHTML = `<li class="empty">No other users yet. Ask someone to register.</li>`;
       return;
     }
     contactList.innerHTML = data.contacts
-      .map(
-        (c) =>
-          `<li><button type="button" class="contact-btn" data-username="${c.username}">${c.username}</button></li>`
-      )
+      .map((c) => {
+        const initial = (c.username || "?").slice(0, 1).toUpperCase();
+        return `
+          <li>
+            <button type="button" class="person" data-username="${escapeHtml(c.username)}">
+              <span class="avatar" aria-hidden="true">${initial}</span>
+              <span class="person-meta">
+                <span class="person-name">${escapeHtml(c.username)}</span>
+                <span class="person-sub">Encrypted chat</span>
+              </span>
+            </button>
+          </li>`;
+      })
       .join("");
     if (activeContact) setActiveButton(activeContact);
   });

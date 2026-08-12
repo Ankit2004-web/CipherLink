@@ -27,6 +27,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.env_loader import load_env_file  # noqa: E402
+
+load_env_file(ROOT / ".env")
+
 from src.chat_service import ChatError, ChatService  # noqa: E402
 from src.database import Database  # noqa: E402
 
@@ -146,6 +150,72 @@ def create_app() -> Flask:
             username=chat_session.user.username,
             contacts=contacts,
         )
+
+    @app.route("/api/auth/me")
+    def api_me():
+        chat_session = current_session()
+        if not chat_session:
+            return jsonify({"authenticated": False}), 401
+        return jsonify(
+            {
+                "authenticated": True,
+                "username": chat_session.user.username,
+                "user_id": chat_session.user.id,
+            }
+        )
+
+    @app.route("/api/auth/login", methods=["POST"])
+    def api_login():
+        data = request.get_json(silent=True) or {}
+        try:
+            chat_session = service.login(
+                data.get("username", ""),
+                data.get("password", ""),
+            )
+            login_user(chat_session)
+            return jsonify({"ok": True, "username": chat_session.user.username})
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.route("/api/auth/register", methods=["POST"])
+    def api_register():
+        data = request.get_json(silent=True) or {}
+        password = data.get("password", "")
+        confirm = data.get("confirm", "")
+        if password != confirm:
+            return jsonify({"error": "Passwords do not match."}), 400
+        try:
+            chat_session = service.register(data.get("username", ""), password)
+            login_user(chat_session)
+            return jsonify({"ok": True, "username": chat_session.user.username})
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.route("/api/auth/logout", methods=["POST"])
+    def api_logout():
+        session.clear()
+        return jsonify({"ok": True})
+
+    @app.route("/api/auth/google/config")
+    def api_google_config():
+        from src.google_auth import google_client_id, google_configured
+
+        return jsonify(
+            {
+                "enabled": google_configured(),
+                "client_id": google_client_id() if google_configured() else "",
+            }
+        )
+
+    @app.route("/api/auth/google", methods=["POST"])
+    def api_google_login():
+        data = request.get_json(silent=True) or {}
+        try:
+            chat_session = service.login_with_google(data.get("credential", ""))
+            login_user(chat_session)
+            return jsonify({"ok": True, "username": chat_session.user.username})
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
 
     @app.route("/api/contacts")
     def api_contacts():
