@@ -1,6 +1,6 @@
 # Software Design Document
 
-## SecureChat — Encryption System
+## CipherLink — Encryption System
 
 ## 1. Design Goals
 - Provide real confidentiality for user-to-user messages

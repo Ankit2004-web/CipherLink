@@ -1,7 +1,7 @@
 # Software Requirements Specification (SRS)
 
 ## Project Title
-**SecureChat — Encryption System using Software Engineering**
+**CipherLink — Encryption System using Software Engineering**
 
 ## 1. Purpose
 Specify requirements for a desktop secure messaging application that lets registered users send encrypted messages to each other using hybrid cryptography (AES-256-GCM + RSA-OAEP).

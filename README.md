@@ -1,4 +1,4 @@
-# SecureChat — Web Encrypted Messaging App
+# CipherLink — Web Encrypted Messaging App
 
 Complete **web application** with a public-style production setup where users can **register/login and chat with each other**.  
 Messages are encrypted with **AES-256-GCM + RSA-OAEP** so others cannot read them.
@@ -12,7 +12,32 @@ Messages are encrypted with **AES-256-GCM + RSA-OAEP** so others cannot read the
 - Production deploy files (Gunicorn + Render)
 - Optional desktop UI (`--desktop`)
 
-## Run locally (web URL on your PC)
+## Company laptop / no new installs
+
+You do **not** need to install anything else on this PC.  
+Needed packages are already available here. Just run:
+
+```bash
+python main.py
+```
+
+Then open in your browser: **http://127.0.0.1:5000**
+
+Demo accounts (already created):
+- `alice` / `alice123`
+- `bob` / `bob12345`
+
+Use normal browser + Incognito to login as both users and chat.
+
+Optional desktop UI (also no install):
+
+```bash
+python main.py --desktop
+```
+
+> Public cloud URLs (Render / tunnels) need admin permission / external accounts. For college demo on a locked laptop, local browser URL is enough.
+
+## Run locally (if you ever move to another PC with permission)
 
 ```bash
 pip install -r requirements.txt
@@ -21,33 +46,6 @@ python main.py
 ```
 
 Open: [http://127.0.0.1:5000](http://127.0.0.1:5000)
-
-Demo accounts:
-- `alice` / `alice123`
-- `bob` / `bob12345`
-
-Use two browsers (or normal + Incognito) to chat as both users.
-
-## Production deploy (public URL)
-
-### Option A — Render (recommended free public URL)
-
-1. Push this project to GitHub
-2. Go to [https://render.com](https://render.com) → **New → Blueprint**
-3. Select the repo (uses `render.yaml`)
-4. Deploy → Render gives you a URL like:
-   `https://securechat.onrender.com`
-
-Or create a Web Service manually:
-- Build: `pip install -r requirements.txt`
-- Start: `gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 1 --threads 8`
-- Add env var `SECRET_KEY` (random string)
-
-### Option B — Any Python host
-
-```bash
-gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 1 --threads 8
-```
 
 ## Project structure
 

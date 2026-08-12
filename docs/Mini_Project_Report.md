@@ -1,7 +1,7 @@
 # MINI PROJECT REPORT
 
 ## Encryption System using Software Engineering  
-### SecureChat — AES-256-GCM + RSA Hybrid Encrypted Messaging
+### CipherLink — AES-256-GCM + RSA Hybrid Encrypted Messaging
 
 ---
 
@@ -10,7 +10,7 @@
 | Field | Details |
 |-------|---------|
 | Project Title | Encryption System using Software Engineering |
-| Application | SecureChat (Encrypted Messaging) |
+| Application | CipherLink (Encrypted Messaging) |
 | Primary Cryptography | AES-256-GCM + RSA-OAEP (Hybrid Encryption) |
 | Secondary (Educational) | Caesar Cipher comparison tools |
 | Language | Python 3 |
@@ -29,7 +29,7 @@ This mini project applies software engineering principles to design and implemen
 
 Encryption ensures that only intended parties can read sensitive information. Modern secure messaging uses hybrid cryptography: fast symmetric encryption for data, and public-key encryption for key exchange.
 
-This project builds **SecureChat**, a complete application where:
+This project builds **CipherLink**, a complete application where:
 - Users create accounts
 - Each account gets an RSA key pair
 - Chat messages are encrypted before storage
@@ -46,7 +46,7 @@ This project builds **SecureChat**, a complete application where:
 
 Plain chat applications store or display messages in readable form, risking privacy. Students need a practical system that demonstrates real encryption inside a complete software product — not only a toy cipher demo.
 
-SecureChat solves this by combining account management, encrypted storage, and a usable chat UI under a disciplined software engineering process.
+CipherLink solves this by combining account management, encrypted storage, and a usable chat UI under a disciplined software engineering process.
 
 ---
 
@@ -156,7 +156,7 @@ python -m unittest discover -s tests -v
 
 ## 9. RESULTS
 
-SecureChat successfully allows two users (e.g., Alice and Bob) to exchange private messages. Encrypted blobs in `data/secure_chat.db` are unreadable without the correct private key. The modular SE approach made the system easy to test and explain.
+CipherLink successfully allows two users (e.g., Alice and Bob) to exchange private messages. Encrypted blobs in `data/secure_chat.db` are unreadable without the correct private key. The modular SE approach made the system easy to test and explain.
 
 ---
 
@@ -188,13 +188,17 @@ The project delivers a complete encrypted messaging application developed with s
 
 ## 13. HOW TO RUN (APPENDIX)
 
+### Web application (recommended)
 ```bash
 pip install -r requirements.txt
 python main.py --demo-users
 python main.py
 ```
+Open `http://127.0.0.1:5000` in two browsers → login as `alice` / `alice123` and `bob` / `bob12345` → chat.
 
-Open two windows → login as `alice` / `alice123` and `bob` / `bob12345` → select contact → send messages.
+### Production URL (Render)
+Push to GitHub, then deploy with `render.yaml` on [Render](https://render.com).  
+You will get a public HTTPS URL such as `https://CipherLink.onrender.com`.
 
 ---
 

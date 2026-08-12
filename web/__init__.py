@@ -1,1 +1,1 @@
-"""SecureChat web package."""
+"""CipherLink web package."""

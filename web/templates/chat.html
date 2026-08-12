@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Chat · SecureChat{% endblock %}
+{% block title %}Chat · CipherLink{% endblock %}
 {% block body %}
 <div class="chat-app">
   <aside class="sidebar">
     <div class="brand-block">
-      <div class="brand">SecureChat</div>
+      <div class="brand">CipherLink</div>
       <div class="you">Signed in as <strong>{{ username }}</strong></div>
     </div>
     <div class="sidebar-head">
@@ -48,7 +48,7 @@
 {% endblock %}
 {% block scripts %}
 <script>
-  window.SECURECHAT = { currentUser: {{ username|tojson }} };
+  window.CipherLink = { currentUser: {{ username|tojson }} };
 </script>
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
 {% endblock %}

@@ -11,10 +11,10 @@ from datetime import datetime
 from .chat_service import ChatError, ChatService, Session
 
 
-class SecureChatApp:
+class CipherLinkApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("SecureChat — Encrypted Messaging")
+        self.root.title("CipherLink — Encrypted Messaging")
         self.root.geometry("920x640")
         self.root.minsize(780, 520)
         self.root.configure(bg="#0f172a")
@@ -73,7 +73,7 @@ class SecureChatApp:
         wrap = ttk.Frame(self.container, style="Root.TFrame", padding=40)
         wrap.pack(fill=tk.BOTH, expand=True)
 
-        ttk.Label(wrap, text="SecureChat", style="Title.TLabel").pack(anchor=tk.W)
+        ttk.Label(wrap, text="CipherLink", style="Title.TLabel").pack(anchor=tk.W)
         ttk.Label(
             wrap,
             text="End-to-end style messaging • AES-256-GCM + RSA-OAEP • Others see only ciphertext",
@@ -326,5 +326,5 @@ class SecureChatApp:
 
 def run_app() -> None:
     root = tk.Tk()
-    SecureChatApp(root)
+    CipherLinkApp(root)
     root.mainloop()

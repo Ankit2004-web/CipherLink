@@ -1,5 +1,5 @@
 """
-SecureChat Web Application
+CipherLink Web Application
 Production-ready Flask app: login, register, encrypted user-to-user chat.
 """
 
@@ -21,6 +21,7 @@ from flask import (
     url_for,
 )
 from flask_session import Session
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -37,19 +38,33 @@ def create_app() -> Flask:
         static_folder=str(Path(__file__).parent / "static"),
     )
 
-    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "securechat-dev-change-me")
+    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "CipherLink-dev-change-me")
     app.config["SESSION_TYPE"] = "filesystem"
     app.config["SESSION_FILE_DIR"] = str(ROOT / "data" / "flask_sessions")
     app.config["SESSION_PERMANENT"] = True
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    # Secure cookies when hosted on HTTPS (Render sets RENDER=true)
+    if os.environ.get("RENDER") or os.environ.get("SESSION_COOKIE_SECURE") == "1":
+        app.config["SESSION_COOKIE_SECURE"] = True
+        app.config["PREFERRED_URL_SCHEME"] = "https"
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     Path(app.config["SESSION_FILE_DIR"]).mkdir(parents=True, exist_ok=True)
     Session(app)
 
     db_path = os.environ.get("DATABASE_PATH", str(ROOT / "data" / "secure_chat.db"))
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     service = ChatService(Database(db_path))
+
+    # Seed demo accounts on first boot so two laptops can test immediately
+    if os.environ.get("SEED_DEMO_USERS", "1") == "1":
+        for username, password in (("alice", "alice123"), ("bob", "bob12345")):
+            try:
+                service.register(username, password)
+            except ChatError:
+                pass
 
     def current_session():
         user_id = session.get("user_id")
@@ -186,7 +201,7 @@ def create_app() -> Flask:
         return jsonify(
             {
                 "status": "ok",
-                "app": "SecureChat",
+                "app": "CipherLink",
                 "encryption": "AES-256-GCM + RSA-OAEP",
             }
         )

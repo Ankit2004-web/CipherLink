@@ -1,5 +1,5 @@
 """
-SecureChat — Encrypted Messaging Application
+CipherLink — Encrypted Messaging Application
 Mini Project: Encryption using Software Engineering
 
 Default: launch the web application (login + encrypted chat).
@@ -40,7 +40,7 @@ def run_web(args: argparse.Namespace) -> int:
     from web.app import app
 
     port = args.port or int(os.environ.get("PORT", "5000"))
-    print(f"SecureChat web app running at http://127.0.0.1:{port}")
+    print(f"CipherLink web app running at http://127.0.0.1:{port}")
     print("Open this URL in two browsers/profiles to chat as different users.")
     app.run(host="0.0.0.0", port=port, debug=args.debug)
     return 0
@@ -54,7 +54,7 @@ def run_desktop() -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="SecureChat encrypted messaging app")
+    parser = argparse.ArgumentParser(description="CipherLink encrypted messaging app")
     parser.add_argument("--demo-users", action="store_true", help="Create alice/bob accounts")
     parser.add_argument("--desktop", action="store_true", help="Launch desktop Tkinter UI")
     parser.add_argument("--port", type=int, default=None, help="Web server port (default 5000)")
