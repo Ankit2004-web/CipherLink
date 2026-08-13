@@ -25,6 +25,7 @@ export default defineConfig({
       },
     },
   },
+  base: "/static/react/",
   build: {
     outDir: "../web/static/react",
     emptyOutDir: true,

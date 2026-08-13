@@ -9,7 +9,12 @@ services:
     name: cipherlink
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt
+    buildCommand: |
+      pip install -r requirements.txt
+      curl -fsSL https://nodejs.org/dist/v20.18.1/node-v20.18.1-linux-x64.tar.xz -o /tmp/node.tar.xz
+      tar -xJf /tmp/node.tar.xz -C /tmp
+      export PATH="/tmp/node-v20.18.1-linux-x64/bin:$PATH"
+      cd frontend && npm ci && npm run build
     startCommand: gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 120
     envVars:
       - key: SECRET_KEY

@@ -2,7 +2,7 @@ export default function CipherLinkBrand({ size = 44, showWordmark = true }) {
   return (
     <div className="brand-row">
       <img
-        src="/cipherlink-logo.svg"
+        src={`${import.meta.env.BASE_URL}cipherlink-logo.svg`}
         alt=""
         width={size}
         height={size}

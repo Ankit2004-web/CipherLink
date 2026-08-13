@@ -18,6 +18,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_from_directory,
     session,
     url_for,
 )
@@ -93,6 +94,15 @@ def create_app() -> Flask:
             return None, (jsonify({"error": "Unauthorized"}), 401)
         return chat_session, None
 
+    react_dir = Path(app.static_folder) / "react"
+    react_index = react_dir / "index.html"
+
+    def serve_spa():
+        """Serve the Vite React build when present (production / Render)."""
+        if react_index.is_file():
+            return send_from_directory(react_dir, "index.html")
+        return None
+
     def message_to_dict(m):
         return {
             "id": m.id,
@@ -118,12 +128,19 @@ def create_app() -> Flask:
 
     @app.route("/")
     def index():
+        spa = serve_spa()
+        if spa is not None:
+            return spa
         if current_session():
             return redirect(url_for("chat"))
         return redirect(url_for("login"))
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
+        if request.method == "GET":
+            spa = serve_spa()
+            if spa is not None:
+                return spa
         if current_session():
             return redirect(url_for("chat"))
         error = None
@@ -141,6 +158,10 @@ def create_app() -> Flask:
 
     @app.route("/register", methods=["GET", "POST"])
     def register():
+        if request.method == "GET":
+            spa = serve_spa()
+            if spa is not None:
+                return spa
         if current_session():
             return redirect(url_for("chat"))
         error = None
@@ -169,6 +190,9 @@ def create_app() -> Flask:
 
     @app.route("/chat")
     def chat():
+        spa = serve_spa()
+        if spa is not None:
+            return spa
         chat_session = current_session()
         if not chat_session:
             return redirect(url_for("login"))
@@ -178,6 +202,20 @@ def create_app() -> Flask:
             username=chat_session.user.username,
             contacts=contacts,
         )
+
+    @app.route("/forgot-password")
+    def forgot_password_page():
+        spa = serve_spa()
+        if spa is not None:
+            return spa
+        return redirect(url_for("login"))
+
+    @app.route("/learn/<path:slug>")
+    def learn_page(slug: str):
+        spa = serve_spa()
+        if spa is not None:
+            return spa
+        return redirect(url_for("index"))
 
     @app.route("/api/auth/me")
     def api_me():
