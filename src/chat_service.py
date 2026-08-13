@@ -6,10 +6,15 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
 
 from cryptography.hazmat.primitives import serialization
 
@@ -17,6 +22,8 @@ from . import crypto_engine
 from .crypto_engine import EncryptedMessage
 from .database import Database, UserRecord
 from .google_auth import GoogleProfile, verify_google_id_token
+
+MEDIA_ROOT = Path(__file__).resolve().parents[1] / "data" / "media"
 
 
 class ChatError(Exception):
@@ -29,7 +36,6 @@ class Session:
     private_key: object
 
     def private_pem(self) -> str:
-        """Serialize the unlocked private key for server-side web sessions."""
         return self.private_key.private_bytes(
             encoding=serialization.Encoding.PEM,
             format=serialization.PrivateFormat.PKCS8,
@@ -45,11 +51,26 @@ class DecryptedChatMessage:
     text: str
     created_at: str
     mine: bool
+    reply_to_id: int | None = None
+    reply_preview: str | None = None
+    msg_type: str = "text"
+    media_id: int | None = None
+    media_name: str | None = None
+    media_mime: str | None = None
+    media_size: int | None = None
+    starred: bool = False
+    reactions: list[dict[str, Any]] = field(default_factory=list)
+    deleted: bool = False
+    delivered_at: str | None = None
+    read_at: str | None = None
+    forwarded: bool = False
+    status: str = "sent"  # sent | delivered | read
 
 
 class ChatService:
     def __init__(self, db: Database | None = None) -> None:
         self.db = db or Database()
+        MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
 
     def register(self, username: str, password: str) -> Session:
         username = username.strip()
@@ -92,7 +113,6 @@ class ChatService:
         return Session(user=user, private_key=private_key)
 
     def login_with_google(self, credential: str) -> Session:
-        """Create or resume a CipherLink session from a Google ID token."""
         try:
             profile = verify_google_id_token(credential)
         except ValueError as exc:
@@ -103,7 +123,6 @@ class ChatService:
 
         if user is None:
             username = self._unique_username_from_google(profile)
-            # Unusable password hash so password login cannot succeed for Google accounts.
             pwd_hash, pwd_salt = crypto_engine.hash_password(secrets.token_urlsafe(48))
             keys = crypto_engine.generate_user_keypair(unlock_secret)
             user = self.db.create_user(
@@ -128,11 +147,6 @@ class ChatService:
 
     @staticmethod
     def _google_unlock_secret(google_sub: str) -> str:
-        """
-        Derive a server-side key-wrapping secret for Google users.
-
-        Not a user password — used only to lock/unlock the RSA private key blob.
-        """
         root = os.environ.get("SECRET_KEY", "CipherLink-dev-change-me").encode("utf-8")
         digest = hmac.new(root, f"google:{google_sub}".encode("utf-8"), hashlib.sha256).hexdigest()
         return digest
@@ -150,7 +164,6 @@ class ChatService:
         return candidate
 
     def restore_session(self, user_id: int, private_pem: str) -> Session:
-        """Rebuild a chat session from values stored in a web session."""
         user = self.db.get_user_by_id(user_id)
         if user is None:
             raise ChatError("Session expired. Please login again.")
@@ -165,57 +178,284 @@ class ChatService:
     def list_contacts(self, session: Session) -> list[UserRecord]:
         return self.db.list_users(exclude_user_id=session.user.id)
 
-    def send_message(self, session: Session, recipient_username: str, text: str) -> None:
-        text = text.strip()
-        if not text:
+    def profile_dict(self, user: UserRecord) -> dict[str, Any]:
+        return {
+            "id": user.id,
+            "username": user.username,
+            "display_name": user.display_name or user.username,
+            "about": user.about or "Hey there! I am using CipherLink.",
+            "avatar_media_id": user.avatar_media_id,
+            "email": user.email,
+        }
+
+    def get_profile(self, session: Session, username: str | None = None) -> dict[str, Any]:
+        if not username or username == session.user.username:
+            user = self.db.get_user_by_id(session.user.id)
+        else:
+            user = self.db.get_user_by_username(username)
+        if user is None:
+            raise ChatError("User not found.")
+        return self.profile_dict(user)
+
+    def update_profile(
+        self,
+        session: Session,
+        *,
+        display_name: str | None = None,
+        about: str | None = None,
+        avatar_media_id: int | None = None,
+    ) -> dict[str, Any]:
+        self.db.update_profile(
+            session.user.id,
+            display_name=display_name,
+            about=about,
+            avatar_media_id=avatar_media_id,
+        )
+        user = self.db.get_user_by_id(session.user.id)
+        assert user is not None
+        session.user = user
+        return self.profile_dict(user)
+
+    def _decrypt_record(self, session: Session, rec, peer: UserRecord) -> str:
+        if rec.deleted_everyone:
+            return "This message was deleted"
+        encrypted = EncryptedMessage(
+            ciphertext_b64=rec.ciphertext,
+            nonce_b64=rec.nonce,
+            key_for_recipient_b64=rec.key_for_recipient,
+            key_for_sender_b64=rec.key_for_sender,
+        )
+        as_recipient = rec.recipient_id == session.user.id
+        try:
+            return crypto_engine.decrypt_message(
+                encrypted, session.private_key, as_recipient=as_recipient
+            )
+        except Exception:
+            return "[Unable to decrypt message]"
+
+    def chat_list(self, session: Session, filter_mode: str = "all") -> list[dict[str, Any]]:
+        rows = self.db.chat_list_rows(session.user.id)
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            preview = ""
+            if row["last_message_id"] and not row["last_deleted_everyone"]:
+                try:
+                    enc = EncryptedMessage(
+                        ciphertext_b64=row["last_ciphertext"],
+                        nonce_b64=row["last_nonce"],
+                        key_for_recipient_b64=row["last_key_for_recipient"],
+                        key_for_sender_b64=row["last_key_for_sender"],
+                    )
+                    as_recipient = row["last_sender_id"] != session.user.id
+                    preview = crypto_engine.decrypt_message(
+                        enc, session.private_key, as_recipient=as_recipient
+                    )
+                    if row["last_msg_type"] == "image":
+                        preview = "📷 Photo"
+                    elif row["last_msg_type"] == "audio":
+                        preview = "🎤 Voice message"
+                    elif row["last_msg_type"] == "file":
+                        preview = "📎 File"
+                except Exception:
+                    preview = "Encrypted message"
+            elif row["last_deleted_everyone"]:
+                preview = "This message was deleted"
+
+            item = {
+                "id": row["id"],
+                "username": row["username"],
+                "display_name": row["display_name"],
+                "about": row["about"],
+                "avatar_media_id": row["avatar_media_id"],
+                "pinned": row["pinned"],
+                "archived": row["archived"],
+                "muted": bool(row["muted_until"]),
+                "unread": row["unread"],
+                "last_message_at": row["last_message_at"],
+                "last_preview": preview,
+                "kind": "dm",
+            }
+            if filter_mode == "unread" and item["unread"] <= 0:
+                continue
+            if filter_mode == "favorites" and not item["pinned"]:
+                continue
+            if filter_mode == "archived":
+                if not item["archived"]:
+                    continue
+            elif item["archived"]:
+                continue
+            out.append(item)
+
+        groups = self.db.list_groups_for_user(session.user.id)
+        if filter_mode != "archived":
+            for g in groups:
+                out.append(
+                    {
+                        "id": g["id"],
+                        "username": f"group:{g['id']}",
+                        "display_name": g["name"],
+                        "about": f"{len(g['members'])} members",
+                        "avatar_media_id": None,
+                        "pinned": False,
+                        "archived": False,
+                        "muted": False,
+                        "unread": 0,
+                        "last_message_at": None,
+                        "last_preview": "Group chat",
+                        "kind": "group",
+                        "group_id": g["id"],
+                        "members": g["members"],
+                    }
+                )
+
+        pinned = [x for x in out if x.get("pinned")]
+        rest = [x for x in out if not x.get("pinned")]
+        rest.sort(key=lambda x: x.get("last_message_at") or "", reverse=True)
+        return pinned + rest
+
+    def send_message(
+        self,
+        session: Session,
+        recipient_username: str,
+        text: str,
+        *,
+        reply_to_id: int | None = None,
+        msg_type: str = "text",
+        media_id: int | None = None,
+        forwarded: bool = False,
+    ) -> dict[str, Any]:
+        text = (text or "").strip()
+        if msg_type == "text" and not text:
             raise ChatError("Message cannot be empty.")
         recipient = self.db.get_user_by_username(recipient_username)
         if recipient is None:
             raise ChatError("Recipient not found.")
         if recipient.id == session.user.id:
             raise ChatError("Cannot message yourself.")
+        if self.db.is_blocked(recipient.id, session.user.id):
+            raise ChatError("You cannot message this user.")
+        if self.db.is_blocked(session.user.id, recipient.id):
+            raise ChatError("You have blocked this user. Unblock to send messages.")
 
+        payload = text if msg_type == "text" else (text or msg_type)
         encrypted = crypto_engine.encrypt_message(
-            plaintext=text,
+            plaintext=payload,
             recipient_public_pem=recipient.public_pem,
             sender_public_pem=session.user.public_pem,
         )
-        self.db.save_message(
+        rec = self.db.save_message(
             sender_id=session.user.id,
             recipient_id=recipient.id,
             ciphertext=encrypted.ciphertext_b64,
             nonce=encrypted.nonce_b64,
             key_for_recipient=encrypted.key_for_recipient_b64,
             key_for_sender=encrypted.key_for_sender_b64,
+            reply_to_id=reply_to_id,
+            msg_type=msg_type,
+            media_id=media_id,
+            forwarded=forwarded,
         )
+        return {"id": rec.id, "created_at": rec.created_at}
+
+    def forward_message(
+        self, session: Session, message_id: int, targets: list[str]
+    ) -> list[str]:
+        rec = self.db.get_message(message_id)
+        if not rec:
+            raise ChatError("Message not found.")
+        if rec.sender_id != session.user.id and rec.recipient_id != session.user.id:
+            raise ChatError("Unauthorized.")
+        peer_id = rec.recipient_id if rec.sender_id == session.user.id else rec.sender_id
+        peer = self.db.get_user_by_id(peer_id)
+        if peer is None:
+            raise ChatError("Peer not found.")
+        text = self._decrypt_record(session, rec, peer)
+        sent: list[str] = []
+        for username in targets:
+            self.send_message(
+                session,
+                username,
+                text,
+                msg_type=rec.msg_type or "text",
+                media_id=rec.media_id,
+                forwarded=True,
+            )
+            sent.append(username)
+        return sent
 
     def get_conversation(
-        self, session: Session, other_username: str
+        self, session: Session, other_username: str, *, mark_read: bool = True
     ) -> list[DecryptedChatMessage]:
         other = self.db.get_user_by_username(other_username)
         if other is None:
             raise ChatError("User not found.")
 
+        self.db.heartbeat(session.user.id)
+        self.db.mark_delivered(session.user.id, other.id)
+        # Honor recipient read-receipt preference (WhatsApp-style)
+        peer_presence = self.db.get_presence_row(other.id)
+        receipts_on = True
+        if peer_presence is not None:
+            try:
+                receipts_on = bool(peer_presence["read_receipts"])
+            except (KeyError, IndexError, TypeError):
+                receipts_on = True
+        if mark_read and receipts_on:
+            self.db.mark_read(session.user.id, other.id)
+
+        settings = self.db.get_chat_settings(session.user.id, other.id)
+        disappear = int(settings.get("disappear_seconds") or 0)
+        now = datetime.now(timezone.utc)
+
         records = self.db.get_conversation(session.user.id, other.id)
+        visible = []
+        for rec in records:
+            if rec.sender_id == session.user.id and rec.deleted_for_sender:
+                continue
+            if rec.recipient_id == session.user.id and rec.deleted_for_recipient:
+                continue
+            if disappear > 0:
+                try:
+                    created = datetime.fromisoformat(rec.created_at)
+                    if created.tzinfo is None:
+                        created = created.replace(tzinfo=timezone.utc)
+                    if (now - created).total_seconds() > disappear:
+                        continue
+                except Exception:
+                    pass
+            visible.append(rec)
+
+        ids = [r.id for r in visible]
+        stars = self.db.list_stars(session.user.id, ids)
+        reactions = self.db.reactions_for(ids)
+        by_id = {r.id: r for r in visible}
+
         username_by_id = {
             session.user.id: session.user.username,
             other.id: other.username,
         }
         result: list[DecryptedChatMessage] = []
-        for rec in records:
-            encrypted = EncryptedMessage(
-                ciphertext_b64=rec.ciphertext,
-                nonce_b64=rec.nonce,
-                key_for_recipient_b64=rec.key_for_recipient,
-                key_for_sender_b64=rec.key_for_sender,
-            )
-            as_recipient = rec.recipient_id == session.user.id
-            try:
-                text = crypto_engine.decrypt_message(
-                    encrypted, session.private_key, as_recipient=as_recipient
-                )
-            except Exception:
-                text = "[Unable to decrypt message]"
+        for rec in visible:
+            text = self._decrypt_record(session, rec, other)
+            reply_preview = None
+            if rec.reply_to_id and rec.reply_to_id in by_id:
+                reply_preview = self._decrypt_record(session, by_id[rec.reply_to_id], other)[:120]
+
+            media_name = media_mime = None
+            media_size = None
+            if rec.media_id:
+                media = self.db.get_media(rec.media_id)
+                if media:
+                    media_name = media["filename"]
+                    media_mime = media["mime_type"]
+                    media_size = media["size_bytes"]
+
+            status = "sent"
+            if rec.read_at:
+                status = "read"
+            elif rec.delivered_at:
+                status = "delivered"
+
             result.append(
                 DecryptedChatMessage(
                     id=rec.id,
@@ -224,6 +464,530 @@ class ChatService:
                     text=text,
                     created_at=rec.created_at,
                     mine=rec.sender_id == session.user.id,
+                    reply_to_id=rec.reply_to_id,
+                    reply_preview=reply_preview,
+                    msg_type=rec.msg_type or "text",
+                    media_id=rec.media_id,
+                    media_name=media_name,
+                    media_mime=media_mime,
+                    media_size=media_size,
+                    starred=rec.id in stars,
+                    reactions=reactions.get(rec.id, []),
+                    deleted=bool(rec.deleted_everyone),
+                    delivered_at=rec.delivered_at,
+                    read_at=rec.read_at,
+                    forwarded=bool(rec.forwarded),
+                    status=status,
                 )
             )
         return result
+
+    def search_messages(
+        self, session: Session, other_username: str, query: str
+    ) -> list[dict[str, Any]]:
+        q = (query or "").strip().lower()
+        if not q:
+            return []
+        messages = self.get_conversation(session, other_username, mark_read=False)
+        return [
+            {"id": m.id, "text": m.text, "created_at": m.created_at, "mine": m.mine}
+            for m in messages
+            if q in (m.text or "").lower() and not m.deleted
+        ]
+
+    def react(self, session: Session, message_id: int, emoji: str | None) -> None:
+        rec = self.db.get_message(message_id)
+        if not rec:
+            raise ChatError("Message not found.")
+        if rec.sender_id != session.user.id and rec.recipient_id != session.user.id:
+            raise ChatError("Unauthorized.")
+        self.db.set_reaction(session.user.id, message_id, emoji)
+
+    def star(self, session: Session, message_id: int) -> bool:
+        rec = self.db.get_message(message_id)
+        if not rec:
+            raise ChatError("Message not found.")
+        if rec.sender_id != session.user.id and rec.recipient_id != session.user.id:
+            raise ChatError("Unauthorized.")
+        return self.db.toggle_star(session.user.id, message_id)
+
+    def delete_message(self, session: Session, message_id: int, scope: str) -> None:
+        if scope == "everyone":
+            ok = self.db.delete_message_everyone(session.user.id, message_id)
+        else:
+            ok = self.db.delete_message_for_me(session.user.id, message_id)
+        if not ok:
+            raise ChatError("Unable to delete message.")
+
+    def set_chat_setting(
+        self, session: Session, peer_username: str, **fields: Any
+    ) -> dict[str, Any]:
+        peer = self.db.get_user_by_username(peer_username)
+        if peer is None:
+            raise ChatError("User not found.")
+        mapped: dict[str, Any] = {}
+        if "pinned" in fields:
+            mapped["pinned"] = 1 if fields["pinned"] else 0
+        if "archived" in fields:
+            mapped["archived"] = 1 if fields["archived"] else 0
+        if "muted" in fields:
+            if fields["muted"]:
+                mapped["muted_until"] = (
+                    datetime.now(timezone.utc) + timedelta(days=365)
+                ).isoformat()
+            else:
+                mapped["muted_until"] = None
+        if fields.get("clear"):
+            conv = self.db.get_conversation(session.user.id, peer.id)
+            last_id = conv[-1].id if conv else 0
+            mapped["cleared_before_id"] = last_id
+        if "disappear_seconds" in fields:
+            secs = int(fields["disappear_seconds"] or 0)
+            if secs not in (0, 86400, 604800, 7776000):  # off, 24h, 7d, 90d
+                raise ChatError("Invalid disappearing message duration.")
+            mapped["disappear_seconds"] = secs
+        self.db.upsert_chat_settings(session.user.id, peer.id, **mapped)
+        return self.db.get_chat_settings(session.user.id, peer.id)
+
+    def set_typing(self, session: Session, peer_username: str) -> None:
+        peer = self.db.get_user_by_username(peer_username)
+        if peer is None:
+            raise ChatError("User not found.")
+        self.db.set_typing(session.user.id, peer.id)
+
+    def get_typing(self, session: Session, peer_username: str) -> bool:
+        peer = self.db.get_user_by_username(peer_username)
+        if peer is None:
+            raise ChatError("User not found.")
+        stamp = self.db.get_typing(session.user.id, peer.id)
+        if not stamp:
+            return False
+        try:
+            ts = datetime.fromisoformat(stamp)
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            return (datetime.now(timezone.utc) - ts).total_seconds() < 4
+        except Exception:
+            return False
+
+    def block(self, session: Session, username: str, blocked: bool = True) -> None:
+        peer = self.db.get_user_by_username(username)
+        if peer is None:
+            raise ChatError("User not found.")
+        if blocked:
+            self.db.block_user(session.user.id, peer.id)
+        else:
+            self.db.unblock_user(session.user.id, peer.id)
+
+    def heartbeat(self, session: Session) -> None:
+        self.db.heartbeat(session.user.id)
+
+    def presence(self, session: Session, username: str) -> dict[str, Any]:
+        peer = self.db.get_user_by_username(username)
+        if peer is None:
+            raise ChatError("User not found.")
+        row = self.db.get_presence_row(peer.id)
+        show = True
+        last_seen = None
+        if row is not None:
+            show = bool(row["show_last_seen"] if "show_last_seen" in row.keys() else 1)
+            last_seen = row["last_seen"] if show else None
+        online = False
+        if last_seen:
+            try:
+                ts = datetime.fromisoformat(last_seen)
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                online = (datetime.now(timezone.utc) - ts).total_seconds() < 45
+            except Exception:
+                online = False
+        return {
+            "username": peer.username,
+            "online": online,
+            "last_seen": last_seen if show else None,
+            "last_seen_hidden": not show,
+        }
+
+    def account_settings(self, session: Session) -> dict[str, Any]:
+        row = self.db.get_presence_row(session.user.id)
+        return {
+            "show_last_seen": bool(row["show_last_seen"]) if row else True,
+            "read_receipts": bool(row["read_receipts"]) if row else True,
+            "wallpaper": (row["wallpaper"] if row and row["wallpaper"] else "default"),
+        }
+
+    def update_account_settings(self, session: Session, **fields: Any) -> dict[str, Any]:
+        mapped: dict[str, Any] = {}
+        if "show_last_seen" in fields:
+            mapped["show_last_seen"] = 1 if fields["show_last_seen"] else 0
+        if "read_receipts" in fields:
+            mapped["read_receipts"] = 1 if fields["read_receipts"] else 0
+        if "wallpaper" in fields and fields["wallpaper"] in (
+            "default",
+            "aurora",
+            "night",
+            "mint",
+            "ember",
+        ):
+            mapped["wallpaper"] = fields["wallpaper"]
+        if mapped:
+            self.db.update_account_settings(session.user.id, **mapped)
+        return self.account_settings(session)
+
+    def list_starred(self, session: Session) -> list[dict[str, Any]]:
+        ids = self.db.starred_message_ids(session.user.id)
+        out = []
+        for mid in ids:
+            rec = self.db.get_message(mid)
+            if not rec:
+                continue
+            peer_id = rec.recipient_id if rec.sender_id == session.user.id else rec.sender_id
+            peer = self.db.get_user_by_id(peer_id)
+            if peer is None:
+                continue
+            text = self._decrypt_record(session, rec, peer)
+            out.append(
+                {
+                    "id": rec.id,
+                    "text": text,
+                    "created_at": rec.created_at,
+                    "contact": peer.username,
+                    "display_name": peer.display_name or peer.username,
+                    "msg_type": rec.msg_type,
+                    "mine": rec.sender_id == session.user.id,
+                }
+            )
+        return out
+
+    def chat_media(self, session: Session, peer_username: str) -> list[dict[str, Any]]:
+        peer = self.db.get_user_by_username(peer_username)
+        if peer is None:
+            raise ChatError("User not found.")
+        rows = self.db.chat_media_rows(session.user.id, peer.id)
+        return [
+            {
+                "message_id": r["id"],
+                "media_id": r["media_id"],
+                "msg_type": r["msg_type"],
+                "filename": r["filename"],
+                "mime_type": r["mime_type"],
+                "size_bytes": r["size_bytes"],
+                "created_at": r["created_at"],
+                "mine": r["sender_id"] == session.user.id,
+            }
+            for r in rows
+        ]
+
+    def broadcast(self, session: Session, targets: list[str], text: str) -> list[str]:
+        text = (text or "").strip()
+        if not text:
+            raise ChatError("Broadcast message cannot be empty.")
+        if not targets:
+            raise ChatError("Select at least one contact.")
+        sent: list[str] = []
+        for username in targets:
+            self.send_message(session, username, text, forwarded=True)
+            sent.append(username)
+        return sent
+
+    def add_group_member(self, session: Session, group_id: int, username: str) -> None:
+        if self.db.group_member_role(group_id, session.user.id) != "admin":
+            raise ChatError("Only group admins can add members.")
+        user = self.db.get_user_by_username(username)
+        if user is None:
+            raise ChatError("User not found.")
+        self.db.add_group_member(group_id, user.id)
+
+    def remove_group_member(self, session: Session, group_id: int, username: str) -> None:
+        role = self.db.group_member_role(group_id, session.user.id)
+        if role != "admin" and username != session.user.username:
+            raise ChatError("Only admins can remove members.")
+        user = self.db.get_user_by_username(username)
+        if user is None:
+            raise ChatError("User not found.")
+        if self.db.group_member_role(group_id, user.id) == "admin" and user.id != session.user.id:
+            # prevent removing other admins unless self-leave
+            g = self.db.get_group(group_id)
+            if g and int(g["owner_id"]) != session.user.id:
+                raise ChatError("Only the group owner can remove admins.")
+        self.db.remove_group_member(group_id, user.id)
+
+    # ── media ──────────────────────────────────────────────
+    def upload_media(
+        self,
+        session: Session,
+        *,
+        filename: str,
+        mime_type: str,
+        data: bytes,
+        peer_username: str | None = None,
+        group_id: int | None = None,
+    ) -> dict[str, Any]:
+        if len(data) > 15 * 1024 * 1024:
+            raise ChatError("File too large (max 15MB).")
+        if group_id is not None:
+            if not self.db.is_group_member(group_id, session.user.id):
+                raise ChatError("Not a group member.")
+            pems = {}
+            for uid in self.db.group_member_ids(group_id):
+                u = self.db.get_user_by_id(uid)
+                if u:
+                    pems[uid] = u.public_pem
+            ct, nonce, wraps = crypto_engine.encrypt_bytes_for_many(data, pems)
+            meta = {
+                "mode": "group",
+                "nonce": nonce,
+                "wraps": {str(k): v for k, v in wraps.items()},
+                "group_id": group_id,
+            }
+            blob = crypto_engine._b64d(ct)
+        elif peer_username:
+            peer = self.db.get_user_by_username(peer_username)
+            if peer is None:
+                raise ChatError("Recipient not found.")
+            enc = crypto_engine.encrypt_bytes(data, peer.public_pem, session.user.public_pem)
+            meta = {
+                "mode": "dm",
+                "nonce": enc.nonce_b64,
+                "key_for_recipient": enc.key_for_recipient_b64,
+                "key_for_sender": enc.key_for_sender_b64,
+                "peer_id": peer.id,
+            }
+            blob = crypto_engine._b64d(enc.ciphertext_b64)
+        else:
+            enc = crypto_engine.encrypt_bytes(
+                data, session.user.public_pem, session.user.public_pem
+            )
+            meta = {
+                "mode": "self",
+                "nonce": enc.nonce_b64,
+                "key_for_recipient": enc.key_for_recipient_b64,
+                "key_for_sender": enc.key_for_sender_b64,
+                "peer_id": session.user.id,
+            }
+            blob = crypto_engine._b64d(enc.ciphertext_b64)
+
+        safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", filename)[:80] or "file.bin"
+        storage_name = f"{uuid.uuid4().hex}_{safe_name}.enc"
+        path = MEDIA_ROOT / storage_name
+        path.write_bytes(blob)
+        media_id = self.db.save_media(
+            owner_id=session.user.id,
+            filename=safe_name,
+            mime_type=mime_type or "application/octet-stream",
+            size_bytes=len(data),
+            storage_path=str(path),
+            ciphertext_meta=json.dumps(meta),
+        )
+        return {
+            "id": media_id,
+            "filename": safe_name,
+            "mime_type": mime_type,
+            "size_bytes": len(data),
+        }
+
+    def download_media(self, session: Session, media_id: int) -> tuple[bytes, str, str]:
+        row = self.db.get_media(media_id)
+        if row is None:
+            raise ChatError("Media not found.")
+        meta = json.loads(row["ciphertext_meta"])
+        mode = meta.get("mode")
+        owner_id = int(row["owner_id"])
+        if mode == "group":
+            if not self.db.is_group_member(int(meta["group_id"]), session.user.id):
+                raise ChatError("Unauthorized media access.")
+        elif mode == "dm":
+            peer_id = int(meta.get("peer_id") or 0)
+            if session.user.id not in (owner_id, peer_id) and not self.db.media_accessible_by(
+                media_id, session.user.id
+            ):
+                raise ChatError("Unauthorized media access.")
+        elif session.user.id != owner_id and not self.db.media_accessible_by(
+            media_id, session.user.id
+        ):
+            raise ChatError("Unauthorized media access.")
+        path = Path(row["storage_path"])
+        if not path.exists():
+            raise ChatError("Media file missing.")
+        blob = path.read_bytes()
+        try:
+            if mode == "group":
+                wraps = meta.get("wraps") or {}
+                wrap = wraps.get(str(session.user.id)) or wraps.get(session.user.id)
+                if not wrap:
+                    raise ChatError("No key wrap for this user.")
+                data = crypto_engine.decrypt_bytes_with_wrap(
+                    crypto_engine._b64e(blob),
+                    meta["nonce"],
+                    wrap,
+                    session.private_key,
+                )
+            else:
+                enc = EncryptedMessage(
+                    ciphertext_b64=crypto_engine._b64e(blob),
+                    nonce_b64=meta["nonce"],
+                    key_for_recipient_b64=meta["key_for_recipient"],
+                    key_for_sender_b64=meta["key_for_sender"],
+                )
+                as_recipient = session.user.id != int(row["owner_id"])
+                data = crypto_engine.decrypt_bytes(
+                    enc, session.private_key, as_recipient=as_recipient
+                )
+        except ChatError:
+            raise
+        except Exception as exc:
+            raise ChatError("Could not decrypt media.") from exc
+        return data, row["mime_type"], row["filename"]
+
+    # ── status ─────────────────────────────────────────────
+    def create_status(
+        self, session: Session, kind: str, body: str, media_id: int | None = None
+    ) -> int:
+        expires = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
+        return self.db.create_status(session.user.id, kind, body or "", media_id, expires)
+
+    def list_statuses(self, session: Session) -> list[dict[str, Any]]:
+        rows = self.db.list_active_statuses()
+        by_user: dict[int, dict[str, Any]] = {}
+        for r in rows:
+            uid = int(r["user_id"])
+            entry = by_user.setdefault(
+                uid,
+                {
+                    "user_id": uid,
+                    "username": r["username"],
+                    "display_name": r["display_name"] or r["username"],
+                    "mine": uid == session.user.id,
+                    "items": [],
+                },
+            )
+            entry["items"].append(
+                {
+                    "id": r["id"],
+                    "kind": r["kind"],
+                    "body": r["body"],
+                    "media_id": r["media_id"],
+                    "created_at": r["created_at"],
+                    "expires_at": r["expires_at"],
+                }
+            )
+            if uid != session.user.id:
+                self.db.view_status(int(r["id"]), session.user.id)
+        return list(by_user.values())
+
+    # ── groups ─────────────────────────────────────────────
+    def create_group(
+        self, session: Session, name: str, member_usernames: list[str]
+    ) -> dict[str, Any]:
+        member_ids = []
+        for uname in member_usernames:
+            u = self.db.get_user_by_username(uname)
+            if u:
+                member_ids.append(u.id)
+        if not name.strip():
+            raise ChatError("Group name required.")
+        gid = self.db.create_group(name, session.user.id, member_ids)
+        groups = self.db.list_groups_for_user(session.user.id)
+        return next(g for g in groups if g["id"] == gid)
+
+    def send_group_message(
+        self,
+        session: Session,
+        group_id: int,
+        text: str,
+        *,
+        msg_type: str = "text",
+        media_id: int | None = None,
+        reply_to_id: int | None = None,
+    ) -> dict[str, Any]:
+        if not self.db.is_group_member(group_id, session.user.id):
+            raise ChatError("Not a group member.")
+        text = (text or "").strip()
+        if msg_type == "text" and not text:
+            raise ChatError("Message cannot be empty.")
+        member_ids = self.db.group_member_ids(group_id)
+        pems = {}
+        for uid in member_ids:
+            u = self.db.get_user_by_id(uid)
+            if u:
+                pems[uid] = u.public_pem
+        payload = (text if msg_type == "text" else (text or msg_type)).encode("utf-8")
+        ct, nonce, wraps = crypto_engine.encrypt_bytes_for_many(payload, pems)
+        mid = self.db.save_group_message(
+            group_id,
+            session.user.id,
+            ct,
+            nonce,
+            wraps,
+            msg_type=msg_type,
+            media_id=media_id,
+            reply_to_id=reply_to_id,
+        )
+        return {"id": mid}
+
+    def get_group_messages(self, session: Session, group_id: int) -> list[dict[str, Any]]:
+        if not self.db.is_group_member(group_id, session.user.id):
+            raise ChatError("Not a group member.")
+        rows = self.db.get_group_messages(group_id)
+        out = []
+        for r in rows:
+            wrap = self.db.get_group_message_key(int(r["id"]), session.user.id)
+            text = "[Unable to decrypt]"
+            if wrap:
+                try:
+                    raw = crypto_engine.decrypt_bytes_with_wrap(
+                        r["ciphertext"], r["nonce"], wrap, session.private_key
+                    )
+                    text = raw.decode("utf-8")
+                except Exception:
+                    pass
+            out.append(
+                {
+                    "id": r["id"],
+                    "sender": r["sender_username"],
+                    "sender_id": r["sender_id"],
+                    "text": text,
+                    "created_at": r["created_at"],
+                    "mine": r["sender_id"] == session.user.id,
+                    "msg_type": r["msg_type"],
+                    "media_id": r["media_id"],
+                    "reply_to_id": r["reply_to_id"],
+                }
+            )
+        return out
+
+    # ── calls ──────────────────────────────────────────────
+    def start_call(
+        self, session: Session, peer_username: str, media: str = "audio"
+    ) -> dict[str, Any]:
+        peer = self.db.get_user_by_username(peer_username)
+        if peer is None:
+            raise ChatError("User not found.")
+        call_id = uuid.uuid4().hex
+        self.db.save_call_history(call_id, session.user.id, peer.id, media, "ringing")
+        self.db.add_call_signal(
+            call_id,
+            session.user.id,
+            peer.id,
+            "invite",
+            {"media": media, "from": session.user.username},
+        )
+        return {"call_id": call_id, "media": media, "peer": peer.username}
+
+    def signal_call(
+        self, session: Session, call_id: str, to_username: str, kind: str, payload: dict
+    ) -> None:
+        peer = self.db.get_user_by_username(to_username)
+        if peer is None:
+            raise ChatError("User not found.")
+        self.db.add_call_signal(call_id, session.user.id, peer.id, kind, payload or {})
+        if kind in ("end", "reject"):
+            self.db.update_call_status(call_id, kind)
+        elif kind == "accept":
+            self.db.update_call_status(call_id, "active")
+
+    def poll_signals(self, session: Session) -> list[dict[str, Any]]:
+        return self.db.pop_call_signals(session.user.id)
+
+    def call_history(self, session: Session) -> list[dict[str, Any]]:
+        return self.db.list_call_history(session.user.id)

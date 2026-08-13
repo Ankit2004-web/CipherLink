@@ -1,15 +1,17 @@
 async function request(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  const isForm = typeof FormData !== "undefined" && options.body instanceof FormData;
+  if (!isForm && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
   const res = await fetch(url, {
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
     ...options,
+    headers,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || "Request failed");
+    throw new Error(data.error || `Request failed (${res.status})`);
   }
   return data;
 }
@@ -34,10 +36,105 @@ export const api = {
       body: JSON.stringify({ credential }),
     }),
   contacts: () => request("/api/contacts"),
+  chats: (filter = "all") => request(`/api/chats?filter=${encodeURIComponent(filter)}`),
   messages: (contact) => request(`/api/messages/${encodeURIComponent(contact)}`),
-  send: (contact, text) =>
+  searchMessages: (contact, q) =>
+    request(`/api/messages/${encodeURIComponent(contact)}/search?q=${encodeURIComponent(q)}`),
+  send: (contact, text, extra = {}) =>
     request("/api/send", {
       method: "POST",
-      body: JSON.stringify({ contact, text }),
+      body: JSON.stringify({ contact, text, ...extra }),
+    }),
+  react: (messageId, emoji) =>
+    request(`/api/messages/${messageId}/react`, {
+      method: "POST",
+      body: JSON.stringify({ emoji }),
+    }),
+  star: (messageId) =>
+    request(`/api/messages/${messageId}/star`, { method: "POST", body: "{}" }),
+  deleteMessage: (messageId, scope = "me") =>
+    request(`/api/messages/${messageId}/delete`, {
+      method: "POST",
+      body: JSON.stringify({ scope }),
+    }),
+  forward: (messageId, targets) =>
+    request(`/api/messages/${messageId}/forward`, {
+      method: "POST",
+      body: JSON.stringify({ targets }),
+    }),
+  chatSettings: (contact, settings) =>
+    request(`/api/chats/${encodeURIComponent(contact)}/settings`, {
+      method: "POST",
+      body: JSON.stringify(settings),
+    }),
+  typing: (contact) =>
+    request(`/api/typing/${encodeURIComponent(contact)}`, { method: "POST", body: "{}" }),
+  getTyping: (contact) => request(`/api/typing/${encodeURIComponent(contact)}`),
+  block: (contact, blocked = true) =>
+    request(`/api/block/${encodeURIComponent(contact)}`, {
+      method: "POST",
+      body: JSON.stringify({ blocked }),
+    }),
+  profile: (username) =>
+    request(username ? `/api/profile?username=${encodeURIComponent(username)}` : "/api/profile"),
+  updateProfile: (data) =>
+    request("/api/profile", { method: "POST", body: JSON.stringify(data) }),
+  uploadMedia: async (file, contact, groupId) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (contact) form.append("contact", contact);
+    if (groupId) form.append("group_id", String(groupId));
+    return request("/api/media", { method: "POST", body: form });
+  },
+  mediaUrl: (mediaId) => `/api/media/${mediaId}`,
+  statuses: () => request("/api/status"),
+  createStatus: (payload) =>
+    request("/api/status", { method: "POST", body: JSON.stringify(payload) }),
+  groups: () => request("/api/groups"),
+  createGroup: (name, members) =>
+    request("/api/groups", {
+      method: "POST",
+      body: JSON.stringify({ name, members }),
+    }),
+  groupMessages: (groupId) => request(`/api/groups/${groupId}/messages`),
+  groupSend: (groupId, text, extra = {}) =>
+    request(`/api/groups/${groupId}/send`, {
+      method: "POST",
+      body: JSON.stringify({ text, ...extra }),
+    }),
+  startCall: (contact, media = "audio") =>
+    request("/api/calls/start", {
+      method: "POST",
+      body: JSON.stringify({ contact, media }),
+    }),
+  signalCall: (callId, to, kind, payload = {}) =>
+    request("/api/calls/signal", {
+      method: "POST",
+      body: JSON.stringify({ call_id: callId, to, kind, payload }),
+    }),
+  pollCalls: () => request("/api/calls/poll"),
+  callHistory: () => request("/api/calls/history"),
+  heartbeat: () => request("/api/presence/heartbeat", { method: "POST", body: "{}" }),
+  presence: (contact) => request(`/api/presence/${encodeURIComponent(contact)}`),
+  settings: () => request("/api/settings"),
+  updateSettings: (data) =>
+    request("/api/settings", { method: "POST", body: JSON.stringify(data) }),
+  starred: () => request("/api/starred"),
+  chatMedia: (contact) =>
+    request(`/api/chats/${encodeURIComponent(contact)}/media`),
+  broadcast: (targets, text) =>
+    request("/api/broadcast", {
+      method: "POST",
+      body: JSON.stringify({ targets, text }),
+    }),
+  addGroupMember: (groupId, username) =>
+    request(`/api/groups/${groupId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ username }),
+    }),
+  removeGroupMember: (groupId, username) =>
+    request(`/api/groups/${groupId}/members`, {
+      method: "DELETE",
+      body: JSON.stringify({ username }),
     }),
 };

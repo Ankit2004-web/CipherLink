@@ -18,7 +18,7 @@ CipherLink lets users register, log in, and chat privately. Every message is pro
 - Private key protected with a password-derived key (PBKDF2)
 - One-to-one **encrypted chat** between users
 - Live conversation refresh in the web UI
-- Messages stored as **ciphertext only** (SQLite)
+- Messages stored as **ciphertext only** (PostgreSQL on Render; SQLite locally)
 - Production-ready deploy config (Gunicorn + Render)
 - Optional desktop UI for offline demos
 - Unit tests for cryptography and chat flows
@@ -31,7 +31,7 @@ CipherLink lets users register, log in, and chat privately. Every message is pro
 |-------|------------|
 | Backend | Python 3, Flask |
 | Encryption | `cryptography` (AES-256-GCM, RSA-OAEP, PBKDF2) |
-| Database | SQLite |
+| Database | PostgreSQL (Render free) · SQLite for local laptop |
 | Frontend | HTML, CSS, JavaScript |
 | Production server | Gunicorn |
 | Deploy | Render (`render.yaml`) |
@@ -111,7 +111,7 @@ CipherLink/
 ├── src/
 │   ├── crypto_engine.py    # Hybrid encryption engine
 │   ├── chat_service.py     # Register / login / send / read
-│   ├── database.py         # SQLite persistence
+│   ├── database.py         # PostgreSQL (Render) / SQLite (local)
 │   ├── gui.py              # Desktop UI
 │   └── caesar_cipher.py    # Educational comparison module
 ├── tests/

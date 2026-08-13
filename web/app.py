@@ -12,6 +12,7 @@ from pathlib import Path
 
 from flask import (
     Flask,
+    Response,
     flash,
     jsonify,
     redirect,
@@ -49,7 +50,7 @@ def create_app() -> Flask:
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-    # Secure cookies when hosted on HTTPS (Render sets RENDER=true)
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
     if os.environ.get("RENDER") or os.environ.get("SESSION_COOKIE_SECURE") == "1":
         app.config["SESSION_COOKIE_SECURE"] = True
         app.config["PREFERRED_URL_SCHEME"] = "https"
@@ -58,11 +59,9 @@ def create_app() -> Flask:
     Path(app.config["SESSION_FILE_DIR"]).mkdir(parents=True, exist_ok=True)
     Session(app)
 
-    db_path = os.environ.get("DATABASE_PATH", str(ROOT / "data" / "secure_chat.db"))
-    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-    service = ChatService(Database(db_path))
+    # PostgreSQL on Render (DATABASE_URL); SQLite locally when unset.
+    service = ChatService(Database())
 
-    # Seed demo accounts on first boot so two laptops can test immediately
     if os.environ.get("SEED_DEMO_USERS", "1") == "1":
         for username, password in (("alice", "alice123"), ("bob", "bob12345")):
             try:
@@ -87,6 +86,35 @@ def create_app() -> Flask:
         session["username"] = chat_session.user.username
         session["private_pem"] = chat_session.private_pem()
         session.permanent = True
+
+    def require_session():
+        chat_session = current_session()
+        if not chat_session:
+            return None, (jsonify({"error": "Unauthorized"}), 401)
+        return chat_session, None
+
+    def message_to_dict(m):
+        return {
+            "id": m.id,
+            "sender": m.sender_username,
+            "text": m.text,
+            "created_at": m.created_at,
+            "mine": m.mine,
+            "reply_to_id": m.reply_to_id,
+            "reply_preview": m.reply_preview,
+            "msg_type": m.msg_type,
+            "media_id": m.media_id,
+            "media_name": m.media_name,
+            "media_mime": m.media_mime,
+            "media_size": m.media_size,
+            "starred": m.starred,
+            "reactions": m.reactions,
+            "deleted": m.deleted,
+            "delivered_at": m.delivered_at,
+            "read_at": m.read_at,
+            "forwarded": m.forwarded,
+            "status": m.status,
+        }
 
     @app.route("/")
     def index():
@@ -156,11 +184,13 @@ def create_app() -> Flask:
         chat_session = current_session()
         if not chat_session:
             return jsonify({"authenticated": False}), 401
+        profile = service.get_profile(chat_session)
         return jsonify(
             {
                 "authenticated": True,
                 "username": chat_session.user.username,
                 "user_id": chat_session.user.id,
+                "profile": profile,
             }
         )
 
@@ -219,49 +249,413 @@ def create_app() -> Flask:
 
     @app.route("/api/contacts")
     def api_contacts():
-        chat_session = current_session()
-        if not chat_session:
-            return jsonify({"error": "Unauthorized"}), 401
+        chat_session, err = require_session()
+        if err:
+            return err
         contacts = [
-            {"id": u.id, "username": u.username}
+            {"id": u.id, "username": u.username, "display_name": u.display_name or u.username}
             for u in service.list_contacts(chat_session)
         ]
         return jsonify({"contacts": contacts})
 
+    @app.route("/api/chats")
+    def api_chats():
+        chat_session, err = require_session()
+        if err:
+            return err
+        filter_mode = request.args.get("filter", "all")
+        return jsonify({"chats": service.chat_list(chat_session, filter_mode)})
+
     @app.route("/api/messages/<contact>")
     def api_messages(contact: str):
-        chat_session = current_session()
-        if not chat_session:
-            return jsonify({"error": "Unauthorized"}), 401
+        chat_session, err = require_session()
+        if err:
+            return err
         try:
             messages = service.get_conversation(chat_session, contact)
         except ChatError as exc:
             return jsonify({"error": str(exc)}), 400
-        return jsonify(
-            {
-                "messages": [
-                    {
-                        "id": m.id,
-                        "sender": m.sender_username,
-                        "text": m.text,
-                        "created_at": m.created_at,
-                        "mine": m.mine,
-                    }
-                    for m in messages
-                ]
-            }
-        )
+        return jsonify({"messages": [message_to_dict(m) for m in messages]})
+
+    @app.route("/api/messages/<contact>/search")
+    def api_search(contact: str):
+        chat_session, err = require_session()
+        if err:
+            return err
+        q = request.args.get("q", "")
+        try:
+            hits = service.search_messages(chat_session, contact, q)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"results": hits})
 
     @app.route("/api/send", methods=["POST"])
     def api_send():
-        chat_session = current_session()
-        if not chat_session:
-            return jsonify({"error": "Unauthorized"}), 401
+        chat_session, err = require_session()
+        if err:
+            return err
         data = request.get_json(silent=True) or {}
         contact = (data.get("contact") or "").strip()
         text = data.get("text") or ""
         try:
-            service.send_message(chat_session, contact, text)
+            result = service.send_message(
+                chat_session,
+                contact,
+                text,
+                reply_to_id=data.get("reply_to_id"),
+                msg_type=data.get("msg_type") or "text",
+                media_id=data.get("media_id"),
+                forwarded=bool(data.get("forwarded")),
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, **result})
+
+    @app.route("/api/messages/<int:message_id>/react", methods=["POST"])
+    def api_react(message_id: int):
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        try:
+            service.react(chat_session, message_id, data.get("emoji"))
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True})
+
+    @app.route("/api/messages/<int:message_id>/star", methods=["POST"])
+    def api_star(message_id: int):
+        chat_session, err = require_session()
+        if err:
+            return err
+        try:
+            starred = service.star(chat_session, message_id)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "starred": starred})
+
+    @app.route("/api/messages/<int:message_id>/delete", methods=["POST"])
+    def api_delete(message_id: int):
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        try:
+            service.delete_message(chat_session, message_id, data.get("scope") or "me")
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True})
+
+    @app.route("/api/messages/<int:message_id>/forward", methods=["POST"])
+    def api_forward(message_id: int):
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        targets = data.get("targets") or []
+        try:
+            sent = service.forward_message(chat_session, message_id, targets)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "sent": sent})
+
+    @app.route("/api/chats/<contact>/settings", methods=["POST"])
+    def api_chat_settings(contact: str):
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        try:
+            settings = service.set_chat_setting(chat_session, contact, **data)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "settings": settings})
+
+    @app.route("/api/typing/<contact>", methods=["POST"])
+    def api_typing(contact: str):
+        chat_session, err = require_session()
+        if err:
+            return err
+        try:
+            service.set_typing(chat_session, contact)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True})
+
+    @app.route("/api/typing/<contact>")
+    def api_typing_get(contact: str):
+        chat_session, err = require_session()
+        if err:
+            return err
+        try:
+            typing = service.get_typing(chat_session, contact)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"typing": typing})
+
+    @app.route("/api/block/<contact>", methods=["POST"])
+    def api_block(contact: str):
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        try:
+            service.block(chat_session, contact, blocked=bool(data.get("blocked", True)))
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True})
+
+    @app.route("/api/profile", methods=["GET", "POST"])
+    def api_profile():
+        chat_session, err = require_session()
+        if err:
+            return err
+        if request.method == "GET":
+            username = request.args.get("username")
+            try:
+                return jsonify({"profile": service.get_profile(chat_session, username)})
+            except ChatError as exc:
+                return jsonify({"error": str(exc)}), 400
+        data = request.get_json(silent=True) or {}
+        try:
+            profile = service.update_profile(
+                chat_session,
+                display_name=data.get("display_name"),
+                about=data.get("about"),
+                avatar_media_id=data.get("avatar_media_id"),
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "profile": profile})
+
+    @app.route("/api/media", methods=["POST"])
+    def api_media_upload():
+        chat_session, err = require_session()
+        if err:
+            return err
+        file = request.files.get("file")
+        if not file:
+            return jsonify({"error": "No file"}), 400
+        peer = request.form.get("contact") or None
+        group_raw = request.form.get("group_id")
+        group_id = int(group_raw) if group_raw else None
+        data = file.read()
+        try:
+            meta = service.upload_media(
+                chat_session,
+                filename=file.filename or "file.bin",
+                mime_type=file.mimetype or "application/octet-stream",
+                data=data,
+                peer_username=peer,
+                group_id=group_id,
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "media": meta})
+
+    @app.route("/api/media/<int:media_id>")
+    def api_media_download(media_id: int):
+        chat_session, err = require_session()
+        if err:
+            return err
+        try:
+            data, mime, filename = service.download_media(chat_session, media_id)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return Response(
+            data,
+            mimetype=mime,
+            headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        )
+
+    @app.route("/api/status", methods=["GET", "POST"])
+    def api_status():
+        chat_session, err = require_session()
+        if err:
+            return err
+        if request.method == "GET":
+            return jsonify({"statuses": service.list_statuses(chat_session)})
+        data = request.get_json(silent=True) or {}
+        try:
+            sid = service.create_status(
+                chat_session,
+                data.get("kind") or "text",
+                data.get("body") or "",
+                data.get("media_id"),
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "id": sid})
+
+    @app.route("/api/groups", methods=["GET", "POST"])
+    def api_groups():
+        chat_session, err = require_session()
+        if err:
+            return err
+        if request.method == "GET":
+            return jsonify({"groups": service.db.list_groups_for_user(chat_session.user.id)})
+        data = request.get_json(silent=True) or {}
+        try:
+            group = service.create_group(
+                chat_session,
+                data.get("name") or "",
+                data.get("members") or [],
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "group": group})
+
+    @app.route("/api/groups/<int:group_id>/messages")
+    def api_group_messages(group_id: int):
+        chat_session, err = require_session()
+        if err:
+            return err
+        try:
+            messages = service.get_group_messages(chat_session, group_id)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"messages": messages})
+
+    @app.route("/api/groups/<int:group_id>/send", methods=["POST"])
+    def api_group_send(group_id: int):
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        try:
+            result = service.send_group_message(
+                chat_session,
+                group_id,
+                data.get("text") or "",
+                msg_type=data.get("msg_type") or "text",
+                media_id=data.get("media_id"),
+                reply_to_id=data.get("reply_to_id"),
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, **result})
+
+    @app.route("/api/calls/start", methods=["POST"])
+    def api_call_start():
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        try:
+            result = service.start_call(
+                chat_session, data.get("contact") or "", data.get("media") or "audio"
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, **result})
+
+    @app.route("/api/calls/signal", methods=["POST"])
+    def api_call_signal():
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        try:
+            service.signal_call(
+                chat_session,
+                data.get("call_id") or "",
+                data.get("to") or "",
+                data.get("kind") or "",
+                data.get("payload") or {},
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True})
+
+    @app.route("/api/calls/poll")
+    def api_call_poll():
+        chat_session, err = require_session()
+        if err:
+            return err
+        return jsonify({"signals": service.poll_signals(chat_session)})
+
+    @app.route("/api/calls/history")
+    def api_call_history():
+        chat_session, err = require_session()
+        if err:
+            return err
+        return jsonify({"calls": service.call_history(chat_session)})
+
+    @app.route("/api/presence/heartbeat", methods=["POST"])
+    def api_heartbeat():
+        chat_session, err = require_session()
+        if err:
+            return err
+        service.heartbeat(chat_session)
+        return jsonify({"ok": True})
+
+    @app.route("/api/presence/<contact>")
+    def api_presence(contact: str):
+        chat_session, err = require_session()
+        if err:
+            return err
+        try:
+            return jsonify({"presence": service.presence(chat_session, contact)})
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.route("/api/settings", methods=["GET", "POST"])
+    def api_settings():
+        chat_session, err = require_session()
+        if err:
+            return err
+        if request.method == "GET":
+            return jsonify({"settings": service.account_settings(chat_session)})
+        data = request.get_json(silent=True) or {}
+        try:
+            settings = service.update_account_settings(chat_session, **data)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "settings": settings})
+
+    @app.route("/api/starred")
+    def api_starred():
+        chat_session, err = require_session()
+        if err:
+            return err
+        return jsonify({"messages": service.list_starred(chat_session)})
+
+    @app.route("/api/chats/<contact>/media")
+    def api_chat_media(contact: str):
+        chat_session, err = require_session()
+        if err:
+            return err
+        try:
+            return jsonify({"media": service.chat_media(chat_session, contact)})
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.route("/api/broadcast", methods=["POST"])
+    def api_broadcast():
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        try:
+            sent = service.broadcast(
+                chat_session, data.get("targets") or [], data.get("text") or ""
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "sent": sent})
+
+    @app.route("/api/groups/<int:group_id>/members", methods=["POST", "DELETE"])
+    def api_group_members(group_id: int):
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        username = (data.get("username") or "").strip()
+        try:
+            if request.method == "POST":
+                service.add_group_member(chat_session, group_id, username)
+            else:
+                service.remove_group_member(chat_session, group_id, username)
         except ChatError as exc:
             return jsonify({"error": str(exc)}), 400
         return jsonify({"ok": True})

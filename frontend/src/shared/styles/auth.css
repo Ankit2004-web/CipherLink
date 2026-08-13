@@ -2,29 +2,30 @@
 [data-theme="dark"] {
   --navy-deep: #050817;
   --navy-dark: #080b1f;
-  --purple: #7c3aed;
-  --purple-bright: #9333ea;
-  --blue: #2563eb;
-  --cyan: #06b6d4;
-  --white: #f8fafc;
-  --muted: #94a3b8;
-  --border: rgba(148, 163, 184, 0.2);
-  --card: rgba(8, 11, 31, 0.78);
-  --input: rgba(5, 8, 23, 0.72);
+  --purple: #8a2be2;
+  --purple-bright: #9b30ff;
+  --blue: #7c3aed;
+  --cyan: #c026ff;
+  --white: #faf5ff;
+  --muted: #c4b5d8;
+  --border: rgba(155, 48, 255, 0.28);
+  --card: rgba(18, 6, 31, 0.82);
+  --input: rgba(18, 6, 31, 0.72);
   --danger: #f87171;
   --danger-bg: rgba(248, 113, 113, 0.1);
   --font: Inter, "Plus Jakarta Sans", system-ui, sans-serif;
+  --theme-grad: linear-gradient(160deg, #9b30ff 0%, #8a2be2 45%, #6a0dad 100%);
 
   /* Side login card — CipherLink theme colors */
-  --cl-ink: #f8fafc;
-  --cl-label: #e2e8f0;
-  --cl-muted: #94a3b8;
-  --cl-border: rgba(148, 163, 184, 0.22);
+  --cl-ink: #faf5ff;
+  --cl-label: #f3e8ff;
+  --cl-muted: #c4b5d8;
+  --cl-border: rgba(155, 48, 255, 0.28);
   --cl-input: transparent;
   --cl-card: transparent;
-  --cl-accent: #7c3aed;
-  --cl-accent-dark: #6d28d9;
-  --cl-accent-soft: rgba(124, 58, 237, 0.14);
+  --cl-accent: #9b30ff;
+  --cl-accent-dark: #6a0dad;
+  --cl-accent-soft: rgba(138, 43, 226, 0.18);
   --cl-danger: #f87171;
   --cl-danger-bg: rgba(248, 113, 113, 0.12);
   --cl-radius: 12px;
@@ -192,7 +193,7 @@ body:has(.login-page) #root {
 }
 .brand-cipher { color: #fff; }
 .brand-link {
-  background: linear-gradient(90deg, #a78bfa, #60a5fa);
+  background: linear-gradient(90deg, #9b30ff, #6a0dad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -385,7 +386,7 @@ body:has(.login-page) #root {
 }
 .hero-msg.out {
   justify-self: end;
-  background: linear-gradient(135deg, rgba(124, 58, 237, 0.42), rgba(37, 99, 235, 0.32));
+  background: linear-gradient(135deg, rgba(155, 48, 255, 0.45), rgba(106, 13, 173, 0.38));
   border: 1px solid rgba(167, 139, 250, 0.28);
   border-bottom-right-radius: 5px;
 }
@@ -452,7 +453,7 @@ body:has(.login-page) #root {
   height: 100%;
   width: 40%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #7c3aed, #06b6d4);
+  background: linear-gradient(90deg, #9b30ff, #6a0dad);
   animation: sealLoad 1.15s ease-in-out infinite;
 }
 
@@ -914,13 +915,13 @@ body:has(.technique-page) #root {
 .cl-btn.primary {
   border: 0;
   color: #fff;
-  background: var(--cl-accent);
-  box-shadow: 0 10px 22px rgba(124, 58, 237, 0.25);
+  background: var(--theme-grad);
+  box-shadow: 0 10px 22px rgba(106, 13, 173, 0.35);
 }
-.cl-btn.primary:hover { filter: brightness(1.05); background: var(--cl-accent-dark); }
+.cl-btn.primary:hover { filter: brightness(1.06); }
 .cl-btn.secondary {
-  border: 1.5px solid rgba(124, 58, 237, 0.75);
-  color: #c4b5fd;
+  border: 1.5px solid rgba(155, 48, 255, 0.55);
+  color: #e9d5ff;
   background: transparent;
 }
 .cl-btn.secondary:hover { background: var(--cl-accent-soft); color: #ddd6fe; }

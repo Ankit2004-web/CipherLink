@@ -213,3 +213,66 @@ def decrypt_message(
     aesgcm = AESGCM(aes_key)
     plaintext = aesgcm.decrypt(_b64d(encrypted.nonce_b64), _b64d(encrypted.ciphertext_b64), None)
     return plaintext.decode("utf-8")
+
+
+def encrypt_bytes(
+    data: bytes,
+    recipient_public_pem: str,
+    sender_public_pem: str,
+) -> EncryptedMessage:
+    """Hybrid-encrypt arbitrary bytes (media) the same way as chat text."""
+    aes_key = AESGCM.generate_key(bit_length=256)
+    nonce = os.urandom(NONCE_SIZE)
+    ciphertext = AESGCM(aes_key).encrypt(nonce, data, None)
+    recipient_pub = load_public_key(recipient_public_pem)
+    sender_pub = load_public_key(sender_public_pem)
+    return EncryptedMessage(
+        ciphertext_b64=_b64e(ciphertext),
+        nonce_b64=_b64e(nonce),
+        key_for_recipient_b64=_b64e(_rsa_encrypt(recipient_pub, aes_key)),
+        key_for_sender_b64=_b64e(_rsa_encrypt(sender_pub, aes_key)),
+    )
+
+
+def decrypt_bytes(
+    encrypted: EncryptedMessage,
+    private_key,
+    *,
+    as_recipient: bool,
+) -> bytes:
+    """Decrypt arbitrary bytes encrypted with encrypt_bytes."""
+    wrapped = (
+        encrypted.key_for_recipient_b64 if as_recipient else encrypted.key_for_sender_b64
+    )
+    aes_key = _rsa_decrypt(private_key, _b64d(wrapped))
+    return AESGCM(aes_key).decrypt(
+        _b64d(encrypted.nonce_b64), _b64d(encrypted.ciphertext_b64), None
+    )
+
+
+def encrypt_bytes_for_many(
+    data: bytes,
+    member_public_pems: dict[int, str],
+) -> tuple[str, str, dict[int, str]]:
+    """
+    Encrypt bytes once; RSA-wrap the AES key for each member id.
+
+    Returns (ciphertext_b64, nonce_b64, {user_id: wrapped_key_b64}).
+    """
+    aes_key = AESGCM.generate_key(bit_length=256)
+    nonce = os.urandom(NONCE_SIZE)
+    ciphertext = AESGCM(aes_key).encrypt(nonce, data, None)
+    wraps: dict[int, str] = {}
+    for user_id, pem in member_public_pems.items():
+        wraps[user_id] = _b64e(_rsa_encrypt(load_public_key(pem), aes_key))
+    return _b64e(ciphertext), _b64e(nonce), wraps
+
+
+def decrypt_bytes_with_wrap(
+    ciphertext_b64: str,
+    nonce_b64: str,
+    wrapped_key_b64: str,
+    private_key,
+) -> bytes:
+    aes_key = _rsa_decrypt(private_key, _b64d(wrapped_key_b64))
+    return AESGCM(aes_key).decrypt(_b64d(nonce_b64), _b64d(ciphertext_b64), None)
