@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { EMOJIS } from "../utils";
+import { useEffect, useRef, useState } from "react";
+import { EMOJI_CATEGORIES, GIF_TRENDING, STICKER_PACKS, searchGifPack } from "../utils";
+import { PlusIcon, SmileIcon, SendPlaneIcon, MicIcon } from "@/shared/icons";
 
 export default function Composer({
   text,
@@ -11,14 +12,24 @@ export default function Composer({
   onAttach,
   onVoiceBlob,
   onTyping,
+  onSendSticker,
+  onSendGif,
 }) {
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  const [attachOpen, setAttachOpen] = useState(false);
+  const [tray, setTray] = useState(null); // emoji | stickers | gifs | attach | null
+  const [emojiCat, setEmojiCat] = useState(EMOJI_CATEGORIES[0].id);
+  const [stickerPack, setStickerPack] = useState(STICKER_PACKS[0].id);
+  const [gifQuery, setGifQuery] = useState("");
+  const [gifResults, setGifResults] = useState(() => searchGifPack(""));
   const [recording, setRecording] = useState(false);
   const mediaRef = useRef(null);
   const chunksRef = useRef([]);
   const fileRef = useRef(null);
   const imageRef = useRef(null);
+
+  useEffect(() => {
+    if (tray !== "gifs") return;
+    setGifResults(searchGifPack(gifQuery));
+  }, [tray, gifQuery]);
 
   async function startRecord() {
     try {
@@ -44,7 +55,23 @@ export default function Composer({
     setRecording(false);
   }
 
+  function toggleTray(next) {
+    setTray((cur) => (cur === next ? null : next));
+  }
+
+  function sendGif(gif) {
+    setTray(null);
+    onSendGif?.(gif.url, gif.title);
+  }
+
+  function sendSticker(sticker) {
+    onSendSticker?.(sticker);
+    setTray(null);
+  }
+
   const hasText = Boolean(text.trim());
+  const activeEmojis = EMOJI_CATEGORIES.find((c) => c.id === emojiCat)?.items || [];
+  const activeStickers = STICKER_PACKS.find((p) => p.id === stickerPack)?.stickers || [];
 
   return (
     <div className="cl-composer-wrap">
@@ -58,31 +85,111 @@ export default function Composer({
         </div>
       ) : null}
 
-      {emojiOpen ? (
-        <div className="cl-emoji-panel">
-          {EMOJIS.map((e) => (
-            <button
-              key={e}
-              type="button"
-              onClick={() => {
-                setText((t) => t + e);
-                setEmojiOpen(false);
-              }}
-            >
-              {e}
-            </button>
-          ))}
+      {tray === "emoji" || tray === "stickers" || tray === "gifs" ? (
+        <div className="cl-media-tray">
+          <div className="cl-media-tray-tabs">
+            <button type="button" className={tray === "emoji" ? "active" : ""} onClick={() => setTray("emoji")}>Emoji</button>
+            <button type="button" className={tray === "stickers" ? "active" : ""} onClick={() => setTray("stickers")}>Stickers</button>
+            <button type="button" className={tray === "gifs" ? "active" : ""} onClick={() => setTray("gifs")}>GIFs</button>
+            <button type="button" className="cl-media-tray-close" onClick={() => setTray(null)} aria-label="Close">✕</button>
+          </div>
+
+          {tray === "emoji" ? (
+            <>
+              <div className="cl-media-tray-cats">
+                {EMOJI_CATEGORIES.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={emojiCat === c.id ? "active" : ""}
+                    onClick={() => setEmojiCat(c.id)}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <div className="cl-emoji-grid">
+                {activeEmojis.map((e) => (
+                  <button
+                    key={e}
+                    type="button"
+                    onClick={() => {
+                      setText((t) => t + e);
+                      onTyping?.();
+                    }}
+                  >
+                    {e}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+
+          {tray === "stickers" ? (
+            <>
+              <div className="cl-media-tray-cats">
+                {STICKER_PACKS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={stickerPack === p.id ? "active" : ""}
+                    onClick={() => setStickerPack(p.id)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div className="cl-sticker-grid">
+                {activeStickers.map((s) => (
+                  <button key={s} type="button" onClick={() => sendSticker(s)}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+
+          {tray === "gifs" ? (
+            <>
+              <div className="cl-gif-search">
+                <input
+                  value={gifQuery}
+                  onChange={(e) => setGifQuery(e.target.value)}
+                  placeholder="Search GIFs"
+                  autoFocus
+                />
+              </div>
+              <div className="cl-media-tray-cats">
+                {GIF_TRENDING.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={gifQuery === tag ? "active" : ""}
+                    onClick={() => setGifQuery(tag)}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+              <div className="cl-gif-grid">
+                {gifResults.map((g) => (
+                  <button key={g.id} type="button" className="cl-gif-item" onClick={() => sendGif(g)}>
+                    <img src={g.url} alt={g.title} loading="lazy" />
+                  </button>
+                ))}
+                {!gifResults.length ? <p className="cl-gif-hint">No GIFs found</p> : null}
+              </div>
+            </>
+          ) : null}
         </div>
       ) : null}
 
-      {attachOpen ? (
+      {tray === "attach" ? (
         <div className="cl-attach-menu">
-          <button type="button" onClick={() => { imageRef.current?.click(); setAttachOpen(false); }}>
-            Photo
-          </button>
-          <button type="button" onClick={() => { fileRef.current?.click(); setAttachOpen(false); }}>
-            Document
-          </button>
+          <button type="button" onClick={() => { imageRef.current?.click(); setTray(null); }}>Photo</button>
+          <button type="button" onClick={() => { fileRef.current?.click(); setTray(null); }}>Document</button>
+          <button type="button" onClick={() => setTray("stickers")}>Stickers</button>
+          <button type="button" onClick={() => setTray("gifs")}>GIF</button>
         </div>
       ) : null}
 
@@ -111,27 +218,20 @@ export default function Composer({
       <form className="cl-composer" onSubmit={onSend}>
         <button
           type="button"
-          className="cl-composer-ico"
-          onClick={() => setAttachOpen((v) => !v)}
+          className={`cl-composer-ico${tray === "attach" ? " active" : ""}`}
+          onClick={() => toggleTray("attach")}
           aria-label="Attach"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
+          <PlusIcon />
         </button>
 
         <button
           type="button"
-          className="cl-composer-ico"
-          onClick={() => setEmojiOpen((v) => !v)}
-          aria-label="Emoji"
+          className={`cl-composer-ico${tray === "emoji" || tray === "stickers" || tray === "gifs" ? " active" : ""}`}
+          onClick={() => toggleTray("emoji")}
+          aria-label="Emoji stickers and GIFs"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" strokeWidth="1.7" />
-            <circle cx="9.2" cy="10.2" r="1.1" fill="currentColor" />
-            <circle cx="14.8" cy="10.2" r="1.1" fill="currentColor" />
-            <path d="M8.8 14c.9 1.3 2 2 3.2 2s2.3-.7 3.2-2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
+          <SmileIcon />
         </button>
 
         <input
@@ -148,9 +248,7 @@ export default function Composer({
 
         {hasText ? (
           <button type="submit" className="cl-composer-ico send" disabled={sending} aria-label="Send">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4.5 11.5 19 5.5l-5.2 13.2-2.3-5.1-5.1-2.1Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-            </svg>
+            <SendPlaneIcon />
           </button>
         ) : (
           <button
@@ -162,10 +260,7 @@ export default function Composer({
             onTouchEnd={stopRecord}
             aria-label={recording ? "Stop recording" : "Voice message"}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="9.2" y="4.5" width="5.6" height="10" rx="2.8" fill="none" stroke="currentColor" strokeWidth="1.7" />
-              <path d="M7 12.5a5 5 0 0 0 10 0M12 17.5v2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-            </svg>
+            <MicIcon />
           </button>
         )}
       </form>

@@ -695,6 +695,31 @@ class PostgresDatabase:
                     (value, user_id, peer_id),
                 )
 
+    def get_self_chat_last(self, user_id: int) -> Any:
+        """Latest message in the user's note-to-self thread (sender == recipient)."""
+        with self._connection() as conn:
+            settings = conn.execute(
+                "SELECT * FROM chat_settings WHERE user_id = %s AND peer_id = %s",
+                (user_id, user_id),
+            ).fetchone()
+            cleared = int(settings["cleared_before_id"]) if settings else 0
+            return conn.execute(
+                """
+                SELECT * FROM messages
+                WHERE sender_id = %s AND recipient_id = %s
+                  AND id > %s AND deleted_everyone = 0
+                ORDER BY id DESC LIMIT 1
+                """,
+                (user_id, user_id, cleared),
+            ).fetchone()
+
+    def get_self_chat_settings(self, user_id: int) -> Any:
+        with self._connection() as conn:
+            return conn.execute(
+                "SELECT * FROM chat_settings WHERE user_id = %s AND peer_id = %s",
+                (user_id, user_id),
+            ).fetchone()
+
     def chat_list_rows(self, user_id: int) -> list[dict[str, Any]]:
         with self._connection() as conn:
             users = conn.execute(
@@ -755,6 +780,7 @@ class PostgresDatabase:
                         "last_key_for_recipient": last["key_for_recipient"] if last else None,
                         "last_key_for_sender": last["key_for_sender"] if last else None,
                         "last_deleted_everyone": int(last["deleted_everyone"]) if last else 0,
+                        "is_self": False,
                     }
                 )
         return result
@@ -1105,10 +1131,238 @@ class PostgresDatabase:
                 LEFT JOIN media_files f ON f.id = m.media_id
                 WHERE ((m.sender_id = %s AND m.recipient_id = %s) OR (m.sender_id = %s AND m.recipient_id = %s))
                   AND m.media_id IS NOT NULL AND m.deleted_everyone = 0
+                  AND (
+                    (m.sender_id = %s AND COALESCE(m.deleted_for_sender, 0) = 0)
+                    OR (m.recipient_id = %s AND COALESCE(m.deleted_for_recipient, 0) = 0)
+                  )
                 ORDER BY m.id DESC
                 """,
-                (user_a, user_b, user_b, user_a),
+                (user_a, user_b, user_b, user_a, user_a, user_a),
             ).fetchall()
+
+    def user_gallery_attachment_rows(
+        self,
+        user_id: int,
+        *,
+        category: str = "media",
+        peer_id: int | None = None,
+        group_id: int | None = None,
+        before_created_at: str | None = None,
+        before_key: str | None = None,
+        limit: int = 48,
+    ) -> list[Any]:
+        """Attachments the user can access (DM participant or group member only)."""
+        if category == "docs":
+            type_clause_dm = "AND (m.msg_type = 'file' OR (f.mime_type IS NOT NULL AND f.mime_type NOT LIKE 'image/%%' AND f.mime_type NOT LIKE 'video/%%' AND f.mime_type NOT LIKE 'audio/%%'))"
+            type_clause_g = "AND (gm.msg_type = 'file' OR (f.mime_type IS NOT NULL AND f.mime_type NOT LIKE 'image/%%' AND f.mime_type NOT LIKE 'video/%%' AND f.mime_type NOT LIKE 'audio/%%'))"
+        else:
+            type_clause_dm = "AND (m.msg_type IN ('image', 'audio') OR COALESCE(f.mime_type, '') LIKE 'image/%%' OR COALESCE(f.mime_type, '') LIKE 'video/%%')"
+            type_clause_g = "AND (gm.msg_type IN ('image', 'audio') OR COALESCE(f.mime_type, '') LIKE 'image/%%' OR COALESCE(f.mime_type, '') LIKE 'video/%%')"
+
+        peer_filter_dm = ""
+        peer_args: list[Any] = []
+        if peer_id is not None:
+            peer_filter_dm = "AND ((m.sender_id = %s AND m.recipient_id = %s) OR (m.sender_id = %s AND m.recipient_id = %s))"
+            peer_args = [user_id, peer_id, peer_id, user_id]
+
+        group_filter = ""
+        group_args: list[Any] = []
+        if group_id is not None:
+            group_filter = "AND gm.group_id = %s"
+            group_args = [group_id]
+
+        cursor_sql = ""
+        cursor_args: list[Any] = []
+        if before_created_at and before_key:
+            cursor_sql = "AND (t.created_at < %s OR (t.created_at = %s AND t.sort_key < %s))"
+            cursor_args = [before_created_at, before_created_at, before_key]
+
+        sql = f"""
+            SELECT * FROM (
+              SELECT
+                m.id AS message_id,
+                m.msg_type,
+                m.media_id,
+                m.created_at,
+                m.sender_id,
+                f.filename,
+                f.mime_type,
+                f.size_bytes,
+                'dm' AS chat_kind,
+                CASE WHEN m.sender_id = %s THEN m.recipient_id ELSE m.sender_id END AS peer_user_id,
+                NULL::integer AS group_id,
+                u.username AS chat_username,
+                COALESCE(NULLIF(u.display_name, ''), u.username) AS chat_name,
+                ('dm:' || m.id::text) AS sort_key
+              FROM messages m
+              JOIN media_files f ON f.id = m.media_id
+              JOIN users u ON u.id = CASE WHEN m.sender_id = %s THEN m.recipient_id ELSE m.sender_id END
+              WHERE (m.sender_id = %s OR m.recipient_id = %s)
+                AND m.media_id IS NOT NULL
+                AND m.deleted_everyone = 0
+                AND (
+                  (m.sender_id = %s AND COALESCE(m.deleted_for_sender, 0) = 0)
+                  OR (m.recipient_id = %s AND COALESCE(m.deleted_for_recipient, 0) = 0)
+                )
+                {type_clause_dm}
+                {peer_filter_dm}
+                {"AND FALSE" if group_id is not None else ""}
+              UNION ALL
+              SELECT
+                gm.id AS message_id,
+                gm.msg_type,
+                gm.media_id,
+                gm.created_at,
+                gm.sender_id,
+                f.filename,
+                f.mime_type,
+                f.size_bytes,
+                'group' AS chat_kind,
+                NULL::integer AS peer_user_id,
+                gm.group_id,
+                ('group:' || gm.group_id::text) AS chat_username,
+                COALESCE(NULLIF(g.name, ''), 'Group') AS chat_name,
+                ('group:' || gm.id::text) AS sort_key
+              FROM group_messages gm
+              JOIN group_members mem ON mem.group_id = gm.group_id AND mem.user_id = %s
+              JOIN media_files f ON f.id = gm.media_id
+              JOIN chat_groups g ON g.id = gm.group_id
+              WHERE gm.media_id IS NOT NULL
+                AND gm.deleted_everyone = 0
+                {type_clause_g}
+                {group_filter}
+                {"AND FALSE" if peer_id is not None else ""}
+            ) t
+            WHERE 1=1
+              {cursor_sql}
+            ORDER BY t.created_at DESC, t.sort_key DESC
+            LIMIT %s
+        """
+        args: list[Any] = [
+            user_id,
+            user_id,
+            user_id,
+            user_id,
+            user_id,
+            user_id,
+            *peer_args,
+            user_id,
+            *group_args,
+            *cursor_args,
+            limit,
+        ]
+        with self._connection() as conn:
+            return conn.execute(sql, args).fetchall()
+
+    def user_gallery_text_message_rows(
+        self,
+        user_id: int,
+        *,
+        msg_types: tuple[str, ...] = ("text", "gif"),
+        peer_id: int | None = None,
+        group_id: int | None = None,
+        before_created_at: str | None = None,
+        before_key: str | None = None,
+        limit: int = 80,
+    ) -> list[Any]:
+        """Recent text-like messages in the user's DMs/groups (for link/gif extraction)."""
+        placeholders = ", ".join(["%s"] * len(msg_types))
+        peer_filter_dm = ""
+        peer_args: list[Any] = []
+        if peer_id is not None:
+            peer_filter_dm = "AND ((m.sender_id = %s AND m.recipient_id = %s) OR (m.sender_id = %s AND m.recipient_id = %s))"
+            peer_args = [user_id, peer_id, peer_id, user_id]
+        group_filter = ""
+        group_args: list[Any] = []
+        if group_id is not None:
+            group_filter = "AND gm.group_id = %s"
+            group_args = [group_id]
+        cursor_sql = ""
+        cursor_args: list[Any] = []
+        if before_created_at and before_key:
+            cursor_sql = "AND (t.created_at < %s OR (t.created_at = %s AND t.sort_key < %s))"
+            cursor_args = [before_created_at, before_created_at, before_key]
+
+        sql = f"""
+            SELECT * FROM (
+              SELECT
+                m.id AS message_id,
+                m.msg_type,
+                m.created_at,
+                m.sender_id,
+                m.recipient_id,
+                m.ciphertext,
+                m.nonce,
+                m.key_for_recipient,
+                m.key_for_sender,
+                NULL::text AS group_ciphertext,
+                NULL::text AS group_nonce,
+                'dm' AS chat_kind,
+                CASE WHEN m.sender_id = %s THEN m.recipient_id ELSE m.sender_id END AS peer_user_id,
+                NULL::integer AS group_id,
+                u.username AS chat_username,
+                COALESCE(NULLIF(u.display_name, ''), u.username) AS chat_name,
+                ('dm:' || m.id::text) AS sort_key
+              FROM messages m
+              JOIN users u ON u.id = CASE WHEN m.sender_id = %s THEN m.recipient_id ELSE m.sender_id END
+              WHERE (m.sender_id = %s OR m.recipient_id = %s)
+                AND m.deleted_everyone = 0
+                AND m.msg_type IN ({placeholders})
+                AND (
+                  (m.sender_id = %s AND COALESCE(m.deleted_for_sender, 0) = 0)
+                  OR (m.recipient_id = %s AND COALESCE(m.deleted_for_recipient, 0) = 0)
+                )
+                {peer_filter_dm}
+                {"AND FALSE" if group_id is not None else ""}
+              UNION ALL
+              SELECT
+                gm.id AS message_id,
+                gm.msg_type,
+                gm.created_at,
+                gm.sender_id,
+                NULL::integer AS recipient_id,
+                NULL::text AS ciphertext,
+                NULL::text AS nonce,
+                NULL::text AS key_for_recipient,
+                NULL::text AS key_for_sender,
+                gm.ciphertext AS group_ciphertext,
+                gm.nonce AS group_nonce,
+                'group' AS chat_kind,
+                NULL::integer AS peer_user_id,
+                gm.group_id,
+                ('group:' || gm.group_id::text) AS chat_username,
+                COALESCE(NULLIF(g.name, ''), 'Group') AS chat_name,
+                ('group:' || gm.id::text) AS sort_key
+              FROM group_messages gm
+              JOIN group_members mem ON mem.group_id = gm.group_id AND mem.user_id = %s
+              JOIN chat_groups g ON g.id = gm.group_id
+              WHERE gm.deleted_everyone = 0
+                AND gm.msg_type IN ({placeholders})
+                {group_filter}
+                {"AND FALSE" if peer_id is not None else ""}
+            ) t
+            WHERE 1=1
+              {cursor_sql}
+            ORDER BY t.created_at DESC, t.sort_key DESC
+            LIMIT %s
+        """
+        args: list[Any] = [
+            user_id,
+            user_id,
+            user_id,
+            user_id,
+            *msg_types,
+            user_id,
+            user_id,
+            *peer_args,
+            user_id,
+            *msg_types,
+            *group_args,
+            *cursor_args,
+            limit,
+        ]
+        with self._connection() as conn:
+            return conn.execute(sql, args).fetchall()
 
     def add_group_member(self, group_id: int, user_id: int, role: str = "member") -> None:
         with self._connection() as conn:
@@ -1545,6 +1799,30 @@ class SqliteDatabase:
                 if key in {"pinned", "archived", "muted_until", "cleared_before_id", "disappear_seconds"}:
                     conn.execute(f"UPDATE chat_settings SET {key} = ? WHERE user_id = ? AND peer_id = ?", (value, user_id, peer_id))
 
+    def get_self_chat_last(self, user_id: int):
+        with self._connection() as conn:
+            settings = conn.execute(
+                "SELECT * FROM chat_settings WHERE user_id = ? AND peer_id = ?",
+                (user_id, user_id),
+            ).fetchone()
+            cleared = int(settings["cleared_before_id"]) if settings else 0
+            return conn.execute(
+                """
+                SELECT * FROM messages
+                WHERE sender_id = ? AND recipient_id = ?
+                  AND id > ? AND deleted_everyone = 0
+                ORDER BY id DESC LIMIT 1
+                """,
+                (user_id, user_id, cleared),
+            ).fetchone()
+
+    def get_self_chat_settings(self, user_id: int):
+        with self._connection() as conn:
+            return conn.execute(
+                "SELECT * FROM chat_settings WHERE user_id = ? AND peer_id = ?",
+                (user_id, user_id),
+            ).fetchone()
+
     def chat_list_rows(self, user_id):
         with self._connection() as conn:
             users = conn.execute("SELECT id, username, display_name, about, avatar_media_id FROM users WHERE id != ?", (user_id,)).fetchall()
@@ -1590,6 +1868,7 @@ class SqliteDatabase:
                     "last_key_for_recipient": last["key_for_recipient"] if last else None,
                     "last_key_for_sender": last["key_for_sender"] if last else None,
                     "last_deleted_everyone": int(last["deleted_everyone"]) if last else 0,
+                    "is_self": False,
                 })
         return result
 
@@ -1799,10 +2078,236 @@ class SqliteDatabase:
                 LEFT JOIN media_files f ON f.id = m.media_id
                 WHERE ((m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?))
                   AND m.media_id IS NOT NULL AND m.deleted_everyone = 0
+                  AND (
+                    (m.sender_id = ? AND COALESCE(m.deleted_for_sender, 0) = 0)
+                    OR (m.recipient_id = ? AND COALESCE(m.deleted_for_recipient, 0) = 0)
+                  )
                 ORDER BY m.id DESC
                 """,
-                (user_a, user_b, user_b, user_a),
+                (user_a, user_b, user_b, user_a, user_a, user_a),
             ).fetchall()
+
+    def user_gallery_attachment_rows(
+        self,
+        user_id: int,
+        *,
+        category: str = "media",
+        peer_id: int | None = None,
+        group_id: int | None = None,
+        before_created_at: str | None = None,
+        before_key: str | None = None,
+        limit: int = 48,
+    ):
+        if category == "docs":
+            type_clause_dm = "AND (m.msg_type = 'file' OR (f.mime_type IS NOT NULL AND f.mime_type NOT LIKE 'image/%' AND f.mime_type NOT LIKE 'video/%' AND f.mime_type NOT LIKE 'audio/%'))"
+            type_clause_g = "AND (gm.msg_type = 'file' OR (f.mime_type IS NOT NULL AND f.mime_type NOT LIKE 'image/%' AND f.mime_type NOT LIKE 'video/%' AND f.mime_type NOT LIKE 'audio/%'))"
+        else:
+            type_clause_dm = "AND (m.msg_type IN ('image', 'audio') OR IFNULL(f.mime_type, '') LIKE 'image/%' OR IFNULL(f.mime_type, '') LIKE 'video/%')"
+            type_clause_g = "AND (gm.msg_type IN ('image', 'audio') OR IFNULL(f.mime_type, '') LIKE 'image/%' OR IFNULL(f.mime_type, '') LIKE 'video/%')"
+
+        peer_filter_dm = ""
+        peer_args: list = []
+        if peer_id is not None:
+            peer_filter_dm = "AND ((m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?))"
+            peer_args = [user_id, peer_id, peer_id, user_id]
+
+        group_filter = ""
+        group_args: list = []
+        if group_id is not None:
+            group_filter = "AND gm.group_id = ?"
+            group_args = [group_id]
+
+        cursor_sql = ""
+        cursor_args: list = []
+        if before_created_at and before_key:
+            cursor_sql = "AND (t.created_at < ? OR (t.created_at = ? AND t.sort_key < ?))"
+            cursor_args = [before_created_at, before_created_at, before_key]
+
+        sql = f"""
+            SELECT * FROM (
+              SELECT
+                m.id AS message_id,
+                m.msg_type,
+                m.media_id,
+                m.created_at,
+                m.sender_id,
+                f.filename,
+                f.mime_type,
+                f.size_bytes,
+                'dm' AS chat_kind,
+                CASE WHEN m.sender_id = ? THEN m.recipient_id ELSE m.sender_id END AS peer_user_id,
+                NULL AS group_id,
+                u.username AS chat_username,
+                COALESCE(NULLIF(u.display_name, ''), u.username) AS chat_name,
+                ('dm:' || m.id) AS sort_key
+              FROM messages m
+              JOIN media_files f ON f.id = m.media_id
+              JOIN users u ON u.id = CASE WHEN m.sender_id = ? THEN m.recipient_id ELSE m.sender_id END
+              WHERE (m.sender_id = ? OR m.recipient_id = ?)
+                AND m.media_id IS NOT NULL
+                AND m.deleted_everyone = 0
+                AND (
+                  (m.sender_id = ? AND COALESCE(m.deleted_for_sender, 0) = 0)
+                  OR (m.recipient_id = ? AND COALESCE(m.deleted_for_recipient, 0) = 0)
+                )
+                {type_clause_dm}
+                {peer_filter_dm}
+                {"AND 0" if group_id is not None else ""}
+              UNION ALL
+              SELECT
+                gm.id AS message_id,
+                gm.msg_type,
+                gm.media_id,
+                gm.created_at,
+                gm.sender_id,
+                f.filename,
+                f.mime_type,
+                f.size_bytes,
+                'group' AS chat_kind,
+                NULL AS peer_user_id,
+                gm.group_id,
+                ('group:' || gm.group_id) AS chat_username,
+                COALESCE(NULLIF(g.name, ''), 'Group') AS chat_name,
+                ('group:' || gm.id) AS sort_key
+              FROM group_messages gm
+              JOIN group_members mem ON mem.group_id = gm.group_id AND mem.user_id = ?
+              JOIN media_files f ON f.id = gm.media_id
+              JOIN chat_groups g ON g.id = gm.group_id
+              WHERE gm.media_id IS NOT NULL
+                AND gm.deleted_everyone = 0
+                {type_clause_g}
+                {group_filter}
+                {"AND 0" if peer_id is not None else ""}
+            ) t
+            WHERE 1=1
+              {cursor_sql}
+            ORDER BY t.created_at DESC, t.sort_key DESC
+            LIMIT ?
+        """
+        args = [
+            user_id,
+            user_id,
+            user_id,
+            user_id,
+            user_id,
+            user_id,
+            *peer_args,
+            user_id,
+            *group_args,
+            *cursor_args,
+            limit,
+        ]
+        with self._connection() as conn:
+            return conn.execute(sql, args).fetchall()
+
+    def user_gallery_text_message_rows(
+        self,
+        user_id: int,
+        *,
+        msg_types: tuple = ("text", "gif"),
+        peer_id: int | None = None,
+        group_id: int | None = None,
+        before_created_at: str | None = None,
+        before_key: str | None = None,
+        limit: int = 80,
+    ):
+        placeholders = ", ".join(["?"] * len(msg_types))
+        peer_filter_dm = ""
+        peer_args: list = []
+        if peer_id is not None:
+            peer_filter_dm = "AND ((m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?))"
+            peer_args = [user_id, peer_id, peer_id, user_id]
+        group_filter = ""
+        group_args: list = []
+        if group_id is not None:
+            group_filter = "AND gm.group_id = ?"
+            group_args = [group_id]
+        cursor_sql = ""
+        cursor_args: list = []
+        if before_created_at and before_key:
+            cursor_sql = "AND (t.created_at < ? OR (t.created_at = ? AND t.sort_key < ?))"
+            cursor_args = [before_created_at, before_created_at, before_key]
+
+        sql = f"""
+            SELECT * FROM (
+              SELECT
+                m.id AS message_id,
+                m.msg_type,
+                m.created_at,
+                m.sender_id,
+                m.recipient_id,
+                m.ciphertext,
+                m.nonce,
+                m.key_for_recipient,
+                m.key_for_sender,
+                NULL AS group_ciphertext,
+                NULL AS group_nonce,
+                'dm' AS chat_kind,
+                CASE WHEN m.sender_id = ? THEN m.recipient_id ELSE m.sender_id END AS peer_user_id,
+                NULL AS group_id,
+                u.username AS chat_username,
+                COALESCE(NULLIF(u.display_name, ''), u.username) AS chat_name,
+                ('dm:' || m.id) AS sort_key
+              FROM messages m
+              JOIN users u ON u.id = CASE WHEN m.sender_id = ? THEN m.recipient_id ELSE m.sender_id END
+              WHERE (m.sender_id = ? OR m.recipient_id = ?)
+                AND m.deleted_everyone = 0
+                AND m.msg_type IN ({placeholders})
+                AND (
+                  (m.sender_id = ? AND COALESCE(m.deleted_for_sender, 0) = 0)
+                  OR (m.recipient_id = ? AND COALESCE(m.deleted_for_recipient, 0) = 0)
+                )
+                {peer_filter_dm}
+                {"AND 0" if group_id is not None else ""}
+              UNION ALL
+              SELECT
+                gm.id AS message_id,
+                gm.msg_type,
+                gm.created_at,
+                gm.sender_id,
+                NULL AS recipient_id,
+                NULL AS ciphertext,
+                NULL AS nonce,
+                NULL AS key_for_recipient,
+                NULL AS key_for_sender,
+                gm.ciphertext AS group_ciphertext,
+                gm.nonce AS group_nonce,
+                'group' AS chat_kind,
+                NULL AS peer_user_id,
+                gm.group_id,
+                ('group:' || gm.group_id) AS chat_username,
+                COALESCE(NULLIF(g.name, ''), 'Group') AS chat_name,
+                ('group:' || gm.id) AS sort_key
+              FROM group_messages gm
+              JOIN group_members mem ON mem.group_id = gm.group_id AND mem.user_id = ?
+              JOIN chat_groups g ON g.id = gm.group_id
+              WHERE gm.deleted_everyone = 0
+                AND gm.msg_type IN ({placeholders})
+                {group_filter}
+                {"AND 0" if peer_id is not None else ""}
+            ) t
+            WHERE 1=1
+              {cursor_sql}
+            ORDER BY t.created_at DESC, t.sort_key DESC
+            LIMIT ?
+        """
+        args = [
+            user_id,
+            user_id,
+            user_id,
+            user_id,
+            *msg_types,
+            user_id,
+            user_id,
+            *peer_args,
+            user_id,
+            *msg_types,
+            *group_args,
+            *cursor_args,
+            limit,
+        ]
+        with self._connection() as conn:
+            return conn.execute(sql, args).fetchall()
 
     def add_group_member(self, group_id: int, user_id: int, role: str = "member") -> None:
         with self._connection() as conn:

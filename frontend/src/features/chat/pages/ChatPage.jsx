@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/shared/api/client";
 import "@/shared/styles/chat.css";
+import "@/shared/styles/settings.css";
+import "@/shared/styles/light-theme.css";
 import MessageBubble from "../components/MessageBubble";
 import MessageMenu from "../components/MessageMenu";
 import Composer from "../components/Composer";
@@ -10,12 +12,30 @@ import CallsPanel from "@/features/calls/CallsPanel";
 import CallOverlay from "@/features/calls/CallOverlay";
 import SettingsPanel from "../components/SettingsPanel";
 import ContactInfoPanel from "../components/ContactInfoPanel";
+import MediaGalleryPanel from "../components/MediaGalleryPanel";
 import ChatOverflowMenu from "../components/ChatOverflowMenu";
-import { avatarHue, formatClock, initials } from "../utils";
+import ProfilePanel from "../components/ProfilePanel";
+import { avatarHue, dayKey, formatClock, formatDayLabel, initials } from "../utils";
+import {
+  ChatBubbleIcon,
+  PhoneIcon,
+  StatusRingIcon,
+  MediaStackIcon,
+  SettingsGearIcon,
+  NewChatIcon,
+  MoreVerticalIcon,
+  VideoCallIcon,
+  SearchIcon,
+  ListAddIcon,
+  CaretDownIcon,
+} from "@/shared/icons";
 
 export default function ChatPage({ user, onLogout }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState("chats");
+  const [galleryScope, setGalleryScope] = useState(null);
+  const [galleryTab, setGalleryTab] = useState("media");
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [chats, setChats] = useState([]);
   const [filter, setFilter] = useState("all");
   const [active, setActive] = useState(null); // { kind, username, display_name, group_id }
@@ -32,7 +52,9 @@ export default function ChatPage({ user, onLogout }) {
   const [menu, setMenu] = useState(null);
   const [typing, setTyping] = useState(false);
   const [presence, setPresence] = useState(null);
-  const [profile, setProfile] = useState(null);
+  const [profile, setProfile] = useState(null); // peer profile modal
+  const [settingsInitialView, setSettingsInitialView] = useState("general");
+  const [myProfileMeta, setMyProfileMeta] = useState(null);
   const [forwardMsg, setForwardMsg] = useState(null);
   const [forwardTargets, setForwardTargets] = useState([]);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -69,6 +91,19 @@ export default function ChatPage({ user, onLogout }) {
     }
   }
 
+  function openGallery(scope = null, initialTab = "media") {
+    setGalleryScope(scope);
+    setGalleryTab(initialTab);
+    setGalleryOpen(true);
+    setMoreOpen(false);
+    setChatInfoOpen(false);
+  }
+
+  function closeGallery() {
+    setGalleryOpen(false);
+    setGalleryScope(null);
+  }
+
   async function loadChats() {
     const data = await api.chats(filter);
     const list = data.chats || [];
@@ -76,7 +111,12 @@ export default function ChatPage({ user, onLogout }) {
     for (const c of list) {
       const key = c.username;
       const prev = lastUnread.current[key] || 0;
-      if (c.unread > prev && c.username !== active?.username) {
+      // Never notify for self-chat (messages to yourself).
+      if (
+        !c.is_self &&
+        c.unread > prev &&
+        c.username !== active?.username
+      ) {
         setToast(`New message from ${c.display_name || c.username}`);
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
           new Notification("CipherLink", { body: `${c.display_name}: ${c.last_preview || "New message"}` });
@@ -106,6 +146,14 @@ export default function ChatPage({ user, onLogout }) {
     loadChats().catch((err) => setError(err.message));
     api.contacts().then((d) => setContacts(d.contacts || [])).catch(() => {});
     api.settings().then((d) => setWallpaper(d.settings?.wallpaper || "default")).catch(() => {});
+    api.profile().then((d) => setMyProfileMeta(d.profile || null)).catch(() => {});
+    try {
+      const prefs = JSON.parse(localStorage.getItem("cipherlink-prefs") || "{}");
+      const start = prefs.defaultChatScreen;
+      if (start === "calls" || start === "status") setTab(start);
+    } catch {
+      /* ignore */
+    }
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
     }
@@ -130,7 +178,11 @@ export default function ChatPage({ user, onLogout }) {
   }, [active, tab]);
 
   useEffect(() => {
-    if (!active || active.kind === "group") return undefined;
+    if (!active || active.kind === "group" || active.is_self) {
+      setPresence(null);
+      setTyping(false);
+      return undefined;
+    }
     const t = setInterval(async () => {
       try {
         const d = await api.getTyping(active.username);
@@ -189,7 +241,8 @@ export default function ChatPage({ user, onLogout }) {
       (c) =>
         (c.display_name || "").toLowerCase().includes(q) ||
         (c.username || "").toLowerCase().includes(q) ||
-        (c.last_preview || "").toLowerCase().includes(q)
+        (c.last_preview || "").toLowerCase().includes(q) ||
+        (c.is_self && ("you".includes(q) || "message yourself".includes(q)))
     );
   }, [chats, query]);
 
@@ -204,9 +257,46 @@ export default function ChatPage({ user, onLogout }) {
   }, [chats, active]);
 
   async function handleLogout() {
-    await api.logout();
+    try {
+      await api.logout();
+    } catch {
+      /* Still clear local auth even if the request fails */
+    }
     onLogout();
-    navigate("/login");
+    navigate("/login", { replace: true });
+  }
+
+  async function openOwnProfile() {
+    setProfile(null);
+    setTab("profile");
+    setSidebarOpen(false);
+    setMoreOpen(false);
+  }
+
+  async function openProfile(username) {
+    if (!username || username === user.username) {
+      await openOwnProfile();
+      return;
+    }
+    try {
+      const data = await api.profile(username);
+      setProfile(data.profile);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function navigateFromProfile(settingsView) {
+    const mapped =
+      settingsView === "account"
+        ? "privacy"
+        : settingsView === "chats-theme"
+          ? "general-appearance"
+          : settingsView === "help-app"
+            ? "help"
+            : settingsView || "general";
+    setSettingsInitialView(mapped);
+    setTab("settings");
   }
 
   function selectChat(chat) {
@@ -216,6 +306,7 @@ export default function ChatPage({ user, onLogout }) {
       display_name: chat.display_name,
       group_id: chat.group_id,
       about: chat.about,
+      is_self: !!chat.is_self || chat.username === user.username,
     });
     setReplyTo(null);
     setThreadSearch("");
@@ -280,6 +371,56 @@ export default function ChatPage({ user, onLogout }) {
   async function handleVoice(blob) {
     const file = new File([blob], `voice-${Date.now()}.webm`, { type: "audio/webm" });
     await handleAttach(file, "audio");
+  }
+
+  async function handleSendSticker(sticker) {
+    if (!active || !sticker) return;
+    setSending(true);
+    try {
+      if (active.kind === "group") {
+        await api.groupSend(active.group_id, sticker, {
+          msg_type: "sticker",
+          reply_to_id: replyTo?.id || null,
+        });
+      } else {
+        await api.send(active.username, sticker, {
+          msg_type: "sticker",
+          reply_to_id: replyTo?.id || null,
+        });
+      }
+      setReplyTo(null);
+      await loadMessages(active);
+      await loadChats();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleSendGif(url) {
+    if (!active || !url) return;
+    setSending(true);
+    try {
+      if (active.kind === "group") {
+        await api.groupSend(active.group_id, url, {
+          msg_type: "gif",
+          reply_to_id: replyTo?.id || null,
+        });
+      } else {
+        await api.send(active.username, url, {
+          msg_type: "gif",
+          reply_to_id: replyTo?.id || null,
+        });
+      }
+      setReplyTo(null);
+      await loadMessages(active);
+      await loadChats();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
   }
 
   function onTyping() {
@@ -391,30 +532,6 @@ export default function ChatPage({ user, onLogout }) {
     }
   }
 
-  async function openProfile(username) {
-    try {
-      const data = await api.profile(username);
-      setProfile(data.profile);
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  async function saveMyProfile(e) {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    try {
-      await api.updateProfile({
-        display_name: fd.get("display_name"),
-        about: fd.get("about"),
-      });
-      setProfile(null);
-      setToast("Profile updated");
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
   return (
     <div className="cl-chat">
       <div className="cl-chat-bg" aria-hidden="true">
@@ -434,7 +551,7 @@ export default function ChatPage({ user, onLogout }) {
         <button type="button" className="cl-chat-scrim" aria-label="Close" onClick={() => setSidebarOpen(false)} />
       ) : null}
 
-      <div className={`cl-chat-shell${sidebarOpen ? " sidebar-open" : ""}${active && tab === "chats" ? " has-thread" : ""}`}>
+      <div className={`cl-chat-shell${sidebarOpen ? " sidebar-open" : ""}${active && tab === "chats" ? " has-thread" : ""}${tab === "profile" ? " profile-open" : ""}${tab === "settings" ? " settings-open" : ""}`}>
         <nav className="cl-rail" aria-label="App navigation">
           <div className="cl-rail-top">
             {/* 1 Chat */}
@@ -445,74 +562,80 @@ export default function ChatPage({ user, onLogout }) {
               aria-label="Chat"
               onClick={() => { setTab("chats"); setFilter("all"); }}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14v8.2a1.8 1.8 0 0 1-1.8 1.8H10l-3.4 2.6V16.5H6.8A1.8 1.8 0 0 1 5 14.7V6.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /><path d="M8.5 10h7M8.5 12.5h4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+              <ChatBubbleIcon />
               {totalUnread > 0 ? <span className="cl-rail-badge">{totalUnread > 99 ? "99+" : totalUnread}</span> : null}
             </button>
             {/* 2 Call */}
             <button type="button" className={tab === "calls" ? "active" : ""} data-tip="Call" aria-label="Call" onClick={() => setTab("calls")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 4.8c.5-.5 1.3-.5 1.7 0l1.4 1.4c.4.4.5 1.1.2 1.6l-.8 1.3a1.4 1.4 0 0 0 .2 1.7l2.3 2.3a1.4 1.4 0 0 0 1.7.2l1.3-.8c.5-.3 1.2-.2 1.6.2l1.4 1.4c.5.5.5 1.3 0 1.7l-1.1 1.1c-.6.6-1.5.9-2.4.7-2.2-.4-4.8-2-7.1-4.3S5.4 9.2 5 7c-.2-.9.1-1.8.7-2.4l1.1-1.1Z" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+              <PhoneIcon />
             </button>
             {/* 3 Status */}
             <button type="button" className={tab === "status" ? "active" : ""} data-tip="Status" aria-label="Status" onClick={() => setTab("status")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" strokeWidth="1.7" strokeDasharray="8 5" /><circle cx="12" cy="12" r="2" fill="currentColor" /></svg>
-            </button>
-            {/* 4 Channels */}
-            <button
-              type="button"
-              data-tip="Channels"
-              aria-label="Channels"
-              onClick={() => {
-                setTab("chats");
-                setToast("Channels — follow updates from creators & orgs (coming soon)");
-              }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8.5h7.5a3 3 0 0 1 3 3V16H10l-3 2.4V8.5Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="15.8" cy="7.2" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M15.8 5.6v3.2M14.2 7.2h3.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
-            </button>
-            {/* 5 Communities */}
-            <button type="button" data-tip="Communities" aria-label="Communities" onClick={() => { setTab("chats"); setGroupOpen(true); }}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="15.5" cy="9.5" r="2" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M4.8 17c.6-2.2 2.3-3.4 4.2-3.4s3.6 1.2 4.2 3.4M13.2 14.2c1.1-.5 2.4-.5 3.5.2 1.2.8 1.9 2.1 2.1 3.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-            </button>
-            <span className="cl-rail-divider" aria-hidden="true" />
-            {/* 6 Tools */}
-            <button
-              type="button"
-              data-tip="Tools"
-              aria-label="Tools"
-              onClick={() => {
-                setTab("chats");
-                setNewChatOpen(true);
-                setToast("Tools — start chats, groups & more");
-              }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 10.5h13v8.2a1.8 1.8 0 0 1-1.8 1.8h-9.4a1.8 1.8 0 0 1-1.8-1.8v-8.2Z" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M8 10.5V8.2A4 4 0 0 1 16 8.2v2.3" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M9.5 14h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
-            </button>
-            {/* 7 Advertise */}
-            <button type="button" data-tip="Advertise" aria-label="Advertise" onClick={() => { setTab("chats"); setBroadcastOpen(true); }}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5v5h2.2l3.3 2.6V6.9L7.7 9.5H5.5Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="M14 8.2c1.4.9 2.3 2.2 2.3 3.8s-.9 2.9-2.3 3.8M16.8 6.2c2.1 1.4 3.4 3.4 3.4 5.8s-1.3 4.4-3.4 5.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+              <StatusRingIcon />
             </button>
           </div>
           <div className="cl-rail-bottom">
-            {/* 8 Media */}
-            <button type="button" data-tip="Media" aria-label="Media" onClick={openStarred}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="6" width="12.5" height="12.5" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M8 14.5l2.2-2.4 2 1.8 2.6-3.2 2.2 3.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><rect x="8.5" y="4" width="11" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" opacity="0.55" /></svg>
+            {/* Media */}
+            <button type="button" className={galleryOpen ? "active" : ""} data-tip="Media" aria-label="Media" onClick={() => openGallery(null, "media")}>
+              <MediaStackIcon />
             </button>
-            {/* 9 Settings */}
-            <button type="button" className={tab === "settings" ? "active" : ""} data-tip="Settings" aria-label="Settings" onClick={() => setTab("settings")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            {/* Settings */}
+            <button type="button" className={tab === "settings" ? "active" : ""} data-tip="Settings" aria-label="Settings" onClick={() => { setSettingsInitialView("general"); setTab("settings"); }}>
+              <SettingsGearIcon />
             </button>
-            {/* 10 Profile */}
-            <button type="button" className="cl-rail-avatar" data-tip="Profile" aria-label="Profile" onClick={() => openProfile()}>
-              <span style={{ background: `hsl(${avatarHue(user.username)} 55% 42%)` }}>{initials(user.username)}</span>
+            {/* Profile */}
+            <button
+              type="button"
+              className={`cl-rail-avatar${tab === "profile" ? " active" : ""}`}
+              data-tip="Profile"
+              aria-label="Profile"
+              onClick={() => openProfile()}
+            >
+              {myProfileMeta?.avatar_media_id ? (
+                <img src={api.mediaUrl(myProfileMeta.avatar_media_id)} alt="" />
+              ) : (
+                <span style={{ background: `hsl(${avatarHue(user.username)} 55% 42%)` }}>
+                  {initials(myProfileMeta?.display_name || user.username)}
+                </span>
+              )}
             </button>
           </div>
         </nav>
 
+        {tab === "profile" ? (
+          <ProfilePanel
+            user={user}
+            onClose={() => setTab("chats")}
+            onLogout={handleLogout}
+            onToast={setToast}
+            onNavigateSettings={navigateFromProfile}
+            onProfileSaved={(p) => setMyProfileMeta(p)}
+          />
+        ) : null}
+
+        {tab === "settings" ? (
+          <SettingsPanel
+            key={settingsInitialView}
+            initialView={settingsInitialView}
+            onClose={() => {
+              setSettingsInitialView("general");
+              setTab("chats");
+            }}
+            onSaved={(s) => setWallpaper(s.wallpaper || "default")}
+            onLogout={handleLogout}
+          />
+        ) : null}
+
         <aside className="cl-pane" aria-label="Chat list">
+          {tab !== "settings" && tab !== "calls" && tab !== "status" ? (
           <div className="cl-pane-header">
-            <h1 className="cl-pane-title">CipherLink</h1>
+            <h1 className="cl-pane-title brand-wordmark" aria-label="CipherLink">
+              <span className="brand-cipher">Cipher</span>
+              <span className="brand-link">Link</span>
+            </h1>
             <div className="cl-pane-actions">
               <button type="button" className="cl-icon-btn" title="New chat" onClick={() => setNewChatOpen(true)} aria-label="New chat">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14v8.5a2 2 0 0 1-2 2H10l-3.5 2.6V17.5H7a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /><path d="M12 9.5v5M9.5 12h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+                <NewChatIcon />
               </button>
               <div className="cl-more-wrap">
                 <button
@@ -522,7 +645,7 @@ export default function ChatPage({ user, onLogout }) {
                   aria-expanded={moreOpen}
                   onClick={() => setMoreOpen((v) => !v)}
                 >
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="1.4" fill="currentColor" /><circle cx="12" cy="12" r="1.4" fill="currentColor" /><circle cx="12" cy="18" r="1.4" fill="currentColor" /></svg>
+                  <MoreVerticalIcon />
                 </button>
                 {moreOpen ? (
                   <>
@@ -532,7 +655,7 @@ export default function ChatPage({ user, onLogout }) {
                       <button type="button" onClick={() => { setGroupOpen(true); setMoreOpen(false); }}>New group</button>
                       <button type="button" onClick={() => { setBroadcastOpen(true); setMoreOpen(false); }}>Broadcast</button>
                       <button type="button" onClick={openStarred}>Starred messages</button>
-                      <button type="button" onClick={() => { setTab("settings"); setMoreOpen(false); }}>Settings</button>
+                      <button type="button" onClick={() => { setSettingsInitialView("general"); setTab("settings"); setMoreOpen(false); }}>Settings</button>
                       <button type="button" onClick={() => { openProfile(); setMoreOpen(false); }}>Profile</button>
                       <button type="button" className="danger" onClick={() => { setMoreOpen(false); handleLogout(); }}>Log out</button>
                     </div>
@@ -541,25 +664,16 @@ export default function ChatPage({ user, onLogout }) {
               </div>
             </div>
           </div>
-
-          {tab === "settings" ? (
-            <SettingsPanel
-              onClose={() => setTab("chats")}
-              onSaved={(s) => setWallpaper(s.wallpaper || "default")}
-            />
           ) : null}
 
-          {tab === "status" ? <StatusPanel /> : null}
-          {tab === "calls" ? <CallsPanel onCall={startCall} /> : null}
+          {tab === "status" ? <StatusPanel user={user} /> : null}
+          {tab === "calls" ? <CallsPanel user={user} onCall={startCall} /> : null}
 
           {tab === "chats" ? (
             <>
               <div className="cl-search-row">
                 <label className="cl-search" htmlFor="contact-search">
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.7" />
-                    <path d="M16.2 16.2 20 20" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                  </svg>
+                  <SearchIcon />
                   <input
                     id="contact-search"
                     value={query}
@@ -619,12 +733,17 @@ export default function ChatPage({ user, onLogout }) {
                     onContextMenu={(e) => {
                       e.preventDefault();
                       if (c.kind === "group") return;
-                      setActive({ kind: "dm", username: c.username, display_name: c.display_name });
+                      setActive({
+                        kind: "dm",
+                        username: c.username,
+                        display_name: c.display_name,
+                        is_self: !!c.is_self,
+                      });
                       setChatMenuOpen(true);
                     }}
                   >
                     <span
-                      className={`cl-avatar${c.kind === "group" ? " group" : ""}`}
+                      className={`cl-avatar${c.kind === "group" ? " group" : ""}${c.is_self ? " self" : ""}`}
                       style={{ background: `hsl(${avatarHue(c.username)} 55% 42%)` }}
                     >
                       {c.kind === "group" ? "G" : initials(c.display_name || c.username)}
@@ -633,6 +752,12 @@ export default function ChatPage({ user, onLogout }) {
                       <span className="cl-contact-top">
                         <strong>
                           {c.display_name || c.username}
+                          {c.is_self ? (
+                            <span className="cl-you-badge" title="Message yourself">
+                              {" "}
+                              (You)
+                            </span>
+                          ) : null}
                           {c.muted ? " 🔇" : ""}
                         </strong>
                         <time>{c.last_message_at ? formatClock(c.last_message_at) : ""}</time>
@@ -651,19 +776,36 @@ export default function ChatPage({ user, onLogout }) {
 
         <main className="cl-main">
           {tab !== "chats" || !active ? (
-            <div className="cl-empty">
+            <div className="cl-empty" role="status">
+              <div className="cl-empty-glow" aria-hidden="true" />
               <div className="cl-empty-art" aria-hidden="true">
                 <div className="cl-ring r1" />
                 <div className="cl-ring r2" />
-                <div className="cl-ring r3" />
-                <div className="cl-shield" />
+                <div className="cl-empty-icon">
+                  <svg viewBox="0 0 48 48" fill="none">
+                    <path
+                      d="M24 6.5c6.2 1.8 10.8 3.2 14 4.1v11.6c0 8.6-5.4 15.8-14 19.3-8.6-3.5-14-10.7-14-19.3V10.6c3.2-.9 7.8-2.3 14-4.1Z"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                    <rect x="18.5" y="20" width="11" height="9.5" rx="2" stroke="currentColor" strokeWidth="2" />
+                    <path d="M21 20v-2.2a3 3 0 0 1 6 0V20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </div>
               </div>
-              <h1>Private by design</h1>
-              <p>
-                Pick a chat to start messaging. CipherLink keeps your conversations locked with
-                end-to-end style encryption.
+              <h1>Your messages, private by design</h1>
+              <p>Select a conversation from the sidebar or start a new chat.</p>
+              <p
+                className="cl-empty-lock"
+                title="Messages are protected with AES-256-GCM and RSA-OAEP"
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="3.5" y="7" width="9" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                  <path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                </svg>
+                End-to-end encrypted
               </p>
-              <p className="cl-empty-lock">AES-256 · RSA · CipherLink Secure</p>
             </div>
           ) : (
             <>
@@ -704,20 +846,27 @@ export default function ChatPage({ user, onLogout }) {
                   </span>
                   <div className="cl-thread-identity">
                     <div className="cl-thread-name-row">
-                      <strong>{active.display_name || active.username}</strong>
+                      <strong>
+                        {active.display_name || active.username}
+                        {active.is_self ? (
+                          <span className="cl-you-badge"> (You)</span>
+                        ) : null}
+                      </strong>
                     </div>
                     <span className="cl-thread-status">
-                      {typing
-                        ? "typing…"
-                        : active.kind === "group"
-                          ? "Community · tap for info"
-                          : presence?.online
-                            ? "online"
-                            : presence?.last_seen
-                              ? `last seen ${formatClock(presence.last_seen)}`
-                              : presence?.last_seen_hidden
-                                ? "last seen hidden"
-                                : "Encrypted chat"}
+                      {active.is_self
+                        ? "You"
+                        : typing
+                          ? "typing…"
+                          : active.kind === "group"
+                            ? "Community · tap for info"
+                            : presence?.online
+                              ? "online"
+                              : presence?.last_seen
+                                ? `last seen ${formatClock(presence.last_seen)}`
+                                : presence?.last_seen_hidden
+                                  ? "last seen hidden"
+                                  : "Encrypted chat"}
                     </span>
                   </div>
                 </button>
@@ -728,16 +877,11 @@ export default function ChatPage({ user, onLogout }) {
                     title="Add to list"
                     onClick={() => setToast("Lists coming soon")}
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="5" y="6" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                      <rect x="8" y="8.5" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                    </svg>
+                    <ListAddIcon />
                     <span>Add to list</span>
-                    <svg className="cl-caret" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
+                    <CaretDownIcon className="cl-caret" />
                   </button>
-                  {active.kind !== "group" ? (
+                  {active.kind !== "group" && !active.is_self ? (
                     <>
                       <button
                         type="button"
@@ -746,10 +890,7 @@ export default function ChatPage({ user, onLogout }) {
                         onClick={() => startCall(active.username, "video")}
                         aria-label="Video call"
                       >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <rect x="3.5" y="7" width="11.5" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                          <path d="M15 10.2 20.5 7.5v9L15 13.8v-3.6Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-                        </svg>
+                        <VideoCallIcon />
                       </button>
                       <button
                         type="button"
@@ -758,9 +899,7 @@ export default function ChatPage({ user, onLogout }) {
                         onClick={() => startCall(active.username, "audio")}
                         aria-label="Voice call"
                       >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M8.2 4.8c.5-.5 1.3-.5 1.7 0l1.4 1.4c.4.4.5 1.1.2 1.6l-.8 1.3a1.4 1.4 0 0 0 .2 1.7l2.3 2.3a1.4 1.4 0 0 0 1.7.2l1.3-.8c.5-.3 1.2-.2 1.6.2l1.4 1.4c.5.5.5 1.3 0 1.7l-1.1 1.1c-.6.6-1.5.9-2.4.7-2.2-.4-4.8-2-7.1-4.3S5.4 9.2 5 7c-.2-.9.1-1.8.7-2.4l1.1-1.1Z" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                        </svg>
+                        <PhoneIcon />
                       </button>
                     </>
                   ) : null}
@@ -774,10 +913,7 @@ export default function ChatPage({ user, onLogout }) {
                     }}
                     aria-label="Search"
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
-                      <path d="M16.2 16.2 20 20" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    </svg>
+                    <SearchIcon />
                   </button>
                   <button
                     type="button"
@@ -789,17 +925,14 @@ export default function ChatPage({ user, onLogout }) {
                     }}
                     aria-label="More"
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="12" cy="6" r="1.5" fill="currentColor" />
-                      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-                      <circle cx="12" cy="18" r="1.5" fill="currentColor" />
-                    </svg>
+                    <MoreVerticalIcon />
                   </button>
                 </div>
 
                 {chatMenuOpen && active.kind !== "group" ? (
                   <ChatOverflowMenu
                     muted={!!activeChatMeta?.muted}
+                    isSelf={!!active.is_self}
                     onClose={() => setChatMenuOpen(false)}
                     onContactInfo={async () => {
                       setChatMenuOpen(false);
@@ -929,28 +1062,49 @@ export default function ChatPage({ user, onLogout }) {
                 </div>
               ) : null}
 
-              <div className={`cl-thread wallpaper-${wallpaper}`} ref={threadRef}>
-                {messages.map((m) => (
-                  <div key={m.id}>
-                    {active.kind === "group" && !m.mine ? (
-                      <div className="cl-group-sender">{m.sender}</div>
-                    ) : null}
-                    <MessageBubble
-                      msg={{
-                        ...m,
-                        status: m.status || "sent",
-                        starred: !!m.starred,
-                        reactions: m.reactions || [],
-                        msg_type: m.msg_type || "text",
-                      }}
-                      onContext={
-                        active.kind === "group"
-                          ? undefined
-                          : (msg, x, y) => setMenu({ msg, x, y })
-                      }
-                    />
+              <div className={`cl-conversation wallpaper-${wallpaper}`}>
+                <div className="cl-conversation-wallpaper" aria-hidden="true" />
+                <div className="cl-thread" ref={threadRef}>
+                {!messages.length ? (
+                  <div className="cl-thread-empty" role="status">
+                    <p>
+                      {active.is_self
+                        ? "Messages you send to yourself will appear here."
+                        : "No messages yet. Say hello."}
+                    </p>
                   </div>
-                ))}
+                ) : null}
+                {messages.map((m, i) => {
+                  const prev = messages[i - 1];
+                  const showDay = !prev || dayKey(prev.created_at) !== dayKey(m.created_at);
+                  return (
+                    <div key={m.id} className="cl-msg-wrap">
+                      {showDay ? (
+                        <div className="cl-day-chip">
+                          <span>{formatDayLabel(m.created_at)}</span>
+                        </div>
+                      ) : null}
+                      {active.kind === "group" && !m.mine ? (
+                        <div className="cl-group-sender">{m.sender}</div>
+                      ) : null}
+                      <MessageBubble
+                        msg={{
+                          ...m,
+                          status: m.status || "sent",
+                          starred: !!m.starred,
+                          reactions: m.reactions || [],
+                          msg_type: m.msg_type || "text",
+                        }}
+                        onContext={
+                          active.kind === "group"
+                            ? undefined
+                            : (msg, x, y) => setMenu({ msg, x, y })
+                        }
+                      />
+                    </div>
+                  );
+                })}
+                </div>
               </div>
 
               <Composer
@@ -963,6 +1117,8 @@ export default function ChatPage({ user, onLogout }) {
                 onAttach={handleAttach}
                 onVoiceBlob={handleVoice}
                 onTyping={onTyping}
+                onSendSticker={handleSendSticker}
+                onSendGif={handleSendGif}
               />
             </>
           )}
@@ -1047,25 +1203,11 @@ export default function ChatPage({ user, onLogout }) {
         <div className="cl-modal">
           <button type="button" className="cl-menu-scrim" onClick={() => setProfile(null)} />
           <div className="cl-modal-card">
-            <h3>{profile.username === user.username ? "Your profile" : profile.display_name}</h3>
-            {profile.username === user.username ? (
-              <form className="cl-profile-form" onSubmit={saveMyProfile}>
-                <label>
-                  Display name
-                  <input name="display_name" defaultValue={profile.display_name || ""} />
-                </label>
-                <label>
-                  About
-                  <input name="about" defaultValue={profile.about || ""} />
-                </label>
-                <button type="submit">Save</button>
-              </form>
-            ) : (
-              <div className="cl-profile-view">
-                <p><strong>@{profile.username}</strong></p>
-                <p>{profile.about}</p>
-              </div>
-            )}
+            <h3>{profile.display_name || profile.username}</h3>
+            <div className="cl-profile-view">
+              <p><strong>@{profile.username}</strong></p>
+              <p>{profile.about}</p>
+            </div>
           </div>
         </div>
       ) : null}
@@ -1098,6 +1240,20 @@ export default function ChatPage({ user, onLogout }) {
               ))}
               {!contacts.length ? <p className="cl-empty-hint">No other users yet.</p> : null}
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {galleryOpen ? (
+        <div className="cl-modal cl-gallery-modal" role="dialog" aria-modal="true" aria-label="Media">
+          <button type="button" className="cl-menu-scrim" aria-label="Close media" onClick={closeGallery} />
+          <div className="cl-gallery-modal-card">
+            <MediaGalleryPanel
+              key={`${galleryTab}-${galleryScope?.contact || galleryScope?.group_id || "all"}`}
+              scope={galleryScope}
+              initialTab={galleryTab}
+              onClose={closeGallery}
+            />
           </div>
         </div>
       ) : null}
@@ -1229,6 +1385,20 @@ export default function ChatPage({ user, onLogout }) {
             onSearch={() => {
               setChatInfoOpen(false);
               setThreadSearchOpen(true);
+            }}
+            onOpenGallery={(initialTab = "media") => {
+              openGallery(
+                active.kind === "group"
+                  ? {
+                      group_id: active.group_id,
+                      chat_name: active.display_name || active.username,
+                    }
+                  : {
+                      contact: active.username,
+                      chat_name: active.display_name || active.username,
+                    },
+                initialTab
+              );
             }}
             onStarred={() => {
               setChatInfoOpen(false);

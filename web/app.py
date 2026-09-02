@@ -262,6 +262,7 @@ def create_app() -> Flask:
     @app.route("/api/auth/logout", methods=["POST"])
     def api_logout():
         session.clear()
+        session.modified = True
         return jsonify({"ok": True})
 
     @app.route("/api/auth/google/config")
@@ -667,6 +668,70 @@ def create_app() -> Flask:
             return jsonify({"media": service.chat_media(chat_session, contact)})
         except ChatError as exc:
             return jsonify({"error": str(exc)}), 400
+
+    def _gallery_query_args():
+        contact = (request.args.get("contact") or "").strip() or None
+        group_raw = request.args.get("group_id")
+        group_id = int(group_raw) if group_raw else None
+        cursor = (request.args.get("cursor") or "").strip() or None
+        limit = request.args.get("limit", type=int) or 48
+        return contact, group_id, cursor, limit
+
+    @app.route("/api/gallery/media")
+    def api_gallery_media():
+        chat_session, err = require_session()
+        if err:
+            return err
+        contact, group_id, cursor, limit = _gallery_query_args()
+        try:
+            data = service.gallery_attachments(
+                chat_session,
+                category="media",
+                contact=contact,
+                group_id=group_id,
+                cursor=cursor,
+                limit=limit,
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(data)
+
+    @app.route("/api/gallery/docs")
+    def api_gallery_docs():
+        chat_session, err = require_session()
+        if err:
+            return err
+        contact, group_id, cursor, limit = _gallery_query_args()
+        try:
+            data = service.gallery_attachments(
+                chat_session,
+                category="docs",
+                contact=contact,
+                group_id=group_id,
+                cursor=cursor,
+                limit=limit,
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(data)
+
+    @app.route("/api/gallery/links")
+    def api_gallery_links():
+        chat_session, err = require_session()
+        if err:
+            return err
+        contact, group_id, cursor, limit = _gallery_query_args()
+        try:
+            data = service.gallery_links(
+                chat_session,
+                contact=contact,
+                group_id=group_id,
+                cursor=cursor,
+                limit=limit or 40,
+            )
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(data)
 
     @app.route("/api/broadcast", methods=["POST"])
     def api_broadcast():

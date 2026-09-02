@@ -1,5 +1,6 @@
 export default function ChatOverflowMenu({
   muted,
+  isSelf = false,
   onClose,
   onContactInfo,
   onSearch,
@@ -25,7 +26,7 @@ export default function ChatOverflowMenu({
             <span className="cl-overflow-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M12 10.5V17M12 7.5h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
             </span>
-            Contact info
+            {isSelf ? "Chat info" : "Contact info"}
           </button>
           <button type="button" role="menuitem" onClick={onSearch}>
             <span className="cl-overflow-ico" aria-hidden="true">
@@ -72,34 +73,40 @@ export default function ChatOverflowMenu({
           </button>
         </section>
 
-        <section>
-          <button type="button" role="menuitem" onClick={onSendCallLink}>
-            <span className="cl-overflow-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M10 13a4 4 0 0 0 5.7.4l2-2a4 4 0 0 0-5.6-5.6l-1.1 1.1" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><path d="M14 11a4 4 0 0 0-5.7-.4l-2 2a4 4 0 0 0 5.6 5.6l1.1-1.1" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-            </span>
-            Send call link
-          </button>
-          <button type="button" role="menuitem" onClick={onGroupCall}>
-            <span className="cl-overflow-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M4.8 17c.6-2.2 2.3-3.4 4.2-3.4s3.6 1.2 4.2 3.4M16 8v5M13.5 10.5H18.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-            </span>
-            New group call
-          </button>
-        </section>
+        {!isSelf ? (
+          <section>
+            <button type="button" role="menuitem" onClick={onSendCallLink}>
+              <span className="cl-overflow-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M10 13a4 4 0 0 0 5.7.4l2-2a4 4 0 0 0-5.6-5.6l-1.1 1.1" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><path d="M14 11a4 4 0 0 0-5.7-.4l-2 2a4 4 0 0 0 5.6 5.6l1.1-1.1" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+              </span>
+              Send call link
+            </button>
+            <button type="button" role="menuitem" onClick={onGroupCall}>
+              <span className="cl-overflow-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M4.8 17c.6-2.2 2.3-3.4 4.2-3.4s3.6 1.2 4.2 3.4M16 8v5M13.5 10.5H18.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+              </span>
+              New group call
+            </button>
+          </section>
+        ) : null}
 
         <section>
-          <button type="button" role="menuitem" onClick={onReport}>
-            <span className="cl-overflow-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M8 18V8.5l2.2 1.4L12.5 8l2.3 1.9L17 8.5V18H8Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="M7 18h11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-            </span>
-            Report
-          </button>
-          <button type="button" role="menuitem" onClick={onBlock}>
-            <span className="cl-overflow-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="m6.5 6.5 11 11" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
-            </span>
-            Block
-          </button>
+          {!isSelf ? (
+            <>
+              <button type="button" role="menuitem" onClick={onReport}>
+                <span className="cl-overflow-ico" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M8 18V8.5l2.2 1.4L12.5 8l2.3 1.9L17 8.5V18H8Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="M7 18h11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+                </span>
+                Report
+              </button>
+              <button type="button" role="menuitem" onClick={onBlock}>
+                <span className="cl-overflow-ico" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="m6.5 6.5 11 11" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+                </span>
+                Block
+              </button>
+            </>
+          ) : null}
           <button type="button" role="menuitem" onClick={onClearChat}>
             <span className="cl-overflow-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M8.5 12h7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>

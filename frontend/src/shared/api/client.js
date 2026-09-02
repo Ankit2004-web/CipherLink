@@ -122,6 +122,33 @@ export const api = {
   starred: () => request("/api/starred"),
   chatMedia: (contact) =>
     request(`/api/chats/${encodeURIComponent(contact)}/media`),
+  galleryMedia: ({ contact, group_id, cursor, limit = 48 } = {}) => {
+    const q = new URLSearchParams();
+    if (contact) q.set("contact", contact);
+    if (group_id) q.set("group_id", String(group_id));
+    if (cursor) q.set("cursor", cursor);
+    if (limit) q.set("limit", String(limit));
+    const qs = q.toString();
+    return request(`/api/gallery/media${qs ? `?${qs}` : ""}`);
+  },
+  galleryDocs: ({ contact, group_id, cursor, limit = 48 } = {}) => {
+    const q = new URLSearchParams();
+    if (contact) q.set("contact", contact);
+    if (group_id) q.set("group_id", String(group_id));
+    if (cursor) q.set("cursor", cursor);
+    if (limit) q.set("limit", String(limit));
+    const qs = q.toString();
+    return request(`/api/gallery/docs${qs ? `?${qs}` : ""}`);
+  },
+  galleryLinks: ({ contact, group_id, cursor, limit = 40 } = {}) => {
+    const q = new URLSearchParams();
+    if (contact) q.set("contact", contact);
+    if (group_id) q.set("group_id", String(group_id));
+    if (cursor) q.set("cursor", cursor);
+    if (limit) q.set("limit", String(limit));
+    const qs = q.toString();
+    return request(`/api/gallery/links${qs ? `?${qs}` : ""}`);
+  },
   broadcast: (targets, text) =>
     request("/api/broadcast", {
       method: "POST",

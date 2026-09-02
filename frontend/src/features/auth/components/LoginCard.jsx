@@ -1,6 +1,7 @@
 import InputField from "./InputField.jsx";
 import PasswordField from "./PasswordField.jsx";
 import GoogleSignInButton from "./GoogleSignInButton.jsx";
+import { ShieldLockIcon } from "@/shared/icons";
 
 export default function LoginCard({
   username,
@@ -17,6 +18,9 @@ export default function LoginCard({
 }) {
   return (
     <section className="cl-login-card" aria-labelledby="login-card-title">
+      <div className="cl-login-icon" aria-hidden="true">
+        <ShieldLockIcon className="cl-login-icon-svg" />
+      </div>
       <header className="cl-login-head">
         <h2 id="login-card-title">Welcome back</h2>
         <p>Sign in to continue to your encrypted inbox and private chats.</p>

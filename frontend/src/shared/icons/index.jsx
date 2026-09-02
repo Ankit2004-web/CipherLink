@@ -105,3 +105,162 @@ export function MicrosoftIcon({ className = "icon" }) {
     </svg>
   );
 }
+
+/* ── Gen-Z / modern messenger icons (rounded, bold strokes) ── */
+
+const ICO = {
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+};
+
+export function ChatBubbleIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M7.5 19.5 4 21l.8-3.5A8.5 8.5 0 1 1 12 20.5a8.4 8.4 0 0 1-4.5-1Z"
+        {...ICO}
+      />
+      <path d="M8.5 11h7M8.5 14h4.5" {...ICO} />
+    </svg>
+  );
+}
+
+export function PhoneIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M8.5 3.8c.6-.6 1.5-.6 2 0l1.5 1.5c.5.5.6 1.3.2 1.9l-.9 1.4c-.3.5-.2 1.1.2 1.5l2.8 2.8c.4.4 1 .5 1.5.2l1.4-.9c.6-.4 1.4-.3 1.9.2l1.5 1.5c.6.6.6 1.5 0 2l-1.2 1.2c-.7.7-1.7 1-2.7.8-2.5-.5-5.4-2.3-8-4.9s-4.4-5.5-4.9-8c-.2-1 .1-2 .8-2.7L8.5 3.8Z"
+        {...ICO}
+      />
+    </svg>
+  );
+}
+
+export function StatusRingIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="2" strokeDasharray="14 7" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function MediaStackIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="4" y="6" width="13" height="13" rx="3" {...ICO} />
+      <path d="M4 15.5 7.2 12l2.4 2.2 3-3.6L17 15.5" {...ICO} />
+      <path d="M9 4h9a3 3 0 0 1 3 3v9" {...ICO} />
+    </svg>
+  );
+}
+
+export function SettingsGearIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" {...ICO} />
+      <path
+        d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"
+        {...ICO}
+      />
+    </svg>
+  );
+}
+
+export function NewChatIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M7.5 19.5 4 21l.8-3.5A8.5 8.5 0 1 1 12 20.5a8.4 8.4 0 0 1-4.5-1Z"
+        {...ICO}
+      />
+      <path d="M12 9v6M9 12h6" {...ICO} />
+    </svg>
+  );
+}
+
+export function MoreVerticalIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="6" r="1.65" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.65" fill="currentColor" />
+      <circle cx="12" cy="18" r="1.65" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function VideoCallIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="7" width="12" height="10" rx="2.5" {...ICO} />
+      <path d="M15 10.2 20.5 7v10L15 13.8v-3.6Z" {...ICO} />
+    </svg>
+  );
+}
+
+export function SearchIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="11" cy="11" r="6.5" {...ICO} />
+      <path d="M16.5 16.5 21 21" {...ICO} />
+    </svg>
+  );
+}
+
+export function ListAddIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 7h10M4 12h10M4 17h6" {...ICO} />
+      <path d="M16 14v6M13 17h6" {...ICO} />
+    </svg>
+  );
+}
+
+export function CaretDownIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M7 10l5 5 5-5" {...ICO} />
+    </svg>
+  );
+}
+
+export function PlusIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" {...ICO} />
+    </svg>
+  );
+}
+
+export function SmileIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.25" {...ICO} />
+      <circle cx="9" cy="10.2" r="1.15" fill="currentColor" />
+      <circle cx="15" cy="10.2" r="1.15" fill="currentColor" />
+      <path d="M8.6 14.2c1 1.5 2.2 2.2 3.4 2.2s2.4-.7 3.4-2.2" {...ICO} />
+    </svg>
+  );
+}
+
+export function SendPlaneIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M21 3 10.5 13.5" {...ICO} />
+      <path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3Z" {...ICO} />
+    </svg>
+  );
+}
+
+export function MicIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="9" y="3.5" width="6" height="11" rx="3" {...ICO} />
+      <path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3.5M9.5 20.5h5" {...ICO} />
+    </svg>
+  );
+}
+

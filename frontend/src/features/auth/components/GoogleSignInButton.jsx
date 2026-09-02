@@ -111,7 +111,7 @@ export default function GoogleSignInButton({ onSuccess, onError, disabled = fals
           document.body.appendChild(host);
           window.google.accounts.id.renderButton(host, {
             type: "standard",
-            theme: "filled_black",
+            theme: "outline",
             size: "large",
             text: "continue_with",
             shape: "rectangular",

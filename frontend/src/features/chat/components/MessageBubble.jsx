@@ -3,9 +3,32 @@ import { api } from "@/shared/api/client";
 
 function Ticks({ status, mine }) {
   if (!mine) return null;
-  if (status === "read") return <span className="cl-ticks read">✓✓</span>;
-  if (status === "delivered") return <span className="cl-ticks">✓✓</span>;
-  return <span className="cl-ticks">✓</span>;
+  const read = status === "read";
+  const double = status === "delivered" || status === "read";
+  return (
+    <span className={`cl-ticks${read ? " read" : ""}`} aria-hidden="true">
+      <svg viewBox="0 0 16 11" width="16" height="11">
+        <path
+          d="M1.1 5.8 3.7 8.4 9.8 1.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {double ? (
+          <path
+            d="M5.4 5.8 8 8.4 14.1 1.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : null}
+      </svg>
+    </span>
+  );
 }
 
 export default function MessageBubble({ msg, onContext }) {
@@ -28,7 +51,10 @@ export default function MessageBubble({ msg, onContext }) {
     >
       {msg.forwarded ? <div className="cl-msg-forwarded">Forwarded</div> : null}
       {msg.reply_preview ? (
-        <div className="cl-msg-reply-quote">{msg.reply_preview}</div>
+        <div className="cl-msg-reply-quote">
+          <span className="cl-msg-reply-label">Reply</span>
+          <span className="cl-msg-reply-text">{msg.reply_preview}</span>
+        </div>
       ) : null}
 
       {msg.msg_type === "image" && mediaSrc && !msg.deleted ? (
@@ -48,7 +74,19 @@ export default function MessageBubble({ msg, onContext }) {
         </a>
       ) : null}
 
-      {(msg.msg_type === "text" || msg.deleted || msg.text) && (
+      {msg.msg_type === "sticker" && !msg.deleted ? (
+        <p className="cl-msg-sticker" aria-label="Sticker">
+          {msg.text}
+        </p>
+      ) : null}
+
+      {msg.msg_type === "gif" && msg.text && !msg.deleted ? (
+        <a href={msg.text} target="_blank" rel="noreferrer" className="cl-msg-media cl-msg-gif">
+          <img src={msg.text} alt="GIF" loading="lazy" />
+        </a>
+      ) : null}
+
+      {(msg.msg_type === "text" || msg.deleted || (msg.text && !["sticker", "image", "audio", "file", "gif"].includes(msg.msg_type))) && (
         <p className="cl-msg-text">
           {msg.deleted
             ? "This message was deleted"

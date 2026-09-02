@@ -10,6 +10,7 @@ export default function ContactInfoPanel({
   onVoice,
   onVideo,
   onSearch,
+  onOpenGallery,
   onStarred,
   onMute,
   onDisappear,
@@ -121,7 +122,7 @@ export default function ContactInfoPanel({
         </section>
 
         <section className="cl-contact-block">
-          <button type="button" className="cl-contact-row media-head" onClick={onSearch}>
+          <button type="button" className="cl-contact-row media-head" onClick={() => onOpenGallery?.("media")}>
             <span className="cl-contact-row-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24"><rect x="4" y="6" width="11" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" /><rect x="8" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
             </span>
@@ -133,9 +134,14 @@ export default function ContactInfoPanel({
           {mediaPreview.length ? (
             <div className="cl-contact-media-strip">
               {mediaPreview.map((m) => (
-                <a key={m.message_id} href={api.mediaUrl(m.media_id)} target="_blank" rel="noreferrer">
-                  <img src={api.mediaUrl(m.media_id)} alt="" />
-                </a>
+                <button
+                  key={m.message_id}
+                  type="button"
+                  className="cl-contact-media-thumb"
+                  onClick={() => onOpenGallery?.("media")}
+                >
+                  <img src={api.mediaUrl(m.media_id)} alt="" loading="lazy" />
+                </button>
               ))}
             </div>
           ) : (

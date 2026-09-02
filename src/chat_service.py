@@ -4,6 +4,7 @@ Application service layer for secure encrypted messaging.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -15,12 +16,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from cryptography.hazmat.primitives import serialization
 
 from . import crypto_engine
 from .crypto_engine import EncryptedMessage
-from .database import Database, UserRecord
+from .database import Database, MessageRecord, UserRecord
 from .google_auth import GoogleProfile, verify_google_id_token
 
 MEDIA_ROOT = Path(__file__).resolve().parents[1] / "data" / "media"
@@ -205,6 +207,12 @@ class ChatService:
         about: str | None = None,
         avatar_media_id: int | None = None,
     ) -> dict[str, Any]:
+        if avatar_media_id is not None:
+            media = self.db.get_media(avatar_media_id)
+            if media is None:
+                raise ChatError("Avatar media not found.")
+            if int(media["owner_id"]) != session.user.id:
+                raise ChatError("You can only use your own media as an avatar.")
         self.db.update_profile(
             session.user.id,
             display_name=display_name,
@@ -235,10 +243,14 @@ class ChatService:
 
     def chat_list(self, session: Session, filter_mode: str = "all") -> list[dict[str, Any]]:
         rows = self.db.chat_list_rows(session.user.id)
+        # Always expose exactly one self-chat entry for the authenticated user.
+        rows = [self._self_chat_list_row(session)] + list(rows)
         out: list[dict[str, Any]] = []
         for row in rows:
             preview = ""
-            if row["last_message_id"] and not row["last_deleted_everyone"]:
+            if row.get("is_self") and not row.get("last_message_id"):
+                preview = "Message yourself"
+            elif row["last_message_id"] and not row["last_deleted_everyone"]:
                 try:
                     enc = EncryptedMessage(
                         ciphertext_b64=row["last_ciphertext"],
@@ -246,7 +258,12 @@ class ChatService:
                         key_for_recipient_b64=row["last_key_for_recipient"],
                         key_for_sender_b64=row["last_key_for_sender"],
                     )
-                    as_recipient = row["last_sender_id"] != session.user.id
+                    # Self-chat: sender == recipient == me → use sender key wrap.
+                    as_recipient = (
+                        False
+                        if row.get("is_self")
+                        else row["last_sender_id"] != session.user.id
+                    )
                     preview = crypto_engine.decrypt_message(
                         enc, session.private_key, as_recipient=as_recipient
                     )
@@ -256,6 +273,10 @@ class ChatService:
                         preview = "🎤 Voice message"
                     elif row["last_msg_type"] == "file":
                         preview = "📎 File"
+                    elif row["last_msg_type"] == "sticker":
+                        preview = preview or "🎭 Sticker"
+                    elif row["last_msg_type"] == "gif":
+                        preview = "🎞️ GIF"
                 except Exception:
                     preview = "Encrypted message"
             elif row["last_deleted_everyone"]:
@@ -270,10 +291,11 @@ class ChatService:
                 "pinned": row["pinned"],
                 "archived": row["archived"],
                 "muted": bool(row["muted_until"]),
-                "unread": row["unread"],
+                "unread": 0 if row.get("is_self") else row["unread"],
                 "last_message_at": row["last_message_at"],
                 "last_preview": preview,
                 "kind": "dm",
+                "is_self": bool(row.get("is_self")),
             }
             if filter_mode == "unread" and item["unread"] <= 0:
                 continue
@@ -305,13 +327,45 @@ class ChatService:
                         "kind": "group",
                         "group_id": g["id"],
                         "members": g["members"],
+                        "is_self": False,
                     }
                 )
 
         pinned = [x for x in out if x.get("pinned")]
         rest = [x for x in out if not x.get("pinned")]
-        rest.sort(key=lambda x: x.get("last_message_at") or "", reverse=True)
-        return pinned + rest
+        # Keep self-chat near the top when idle so it's easy to find.
+        self_idle = [x for x in rest if x.get("is_self") and not x.get("last_message_at")]
+        self_active = [x for x in rest if x.get("is_self") and x.get("last_message_at")]
+        others = [x for x in rest if not x.get("is_self")]
+        others.sort(key=lambda x: x.get("last_message_at") or "", reverse=True)
+        self_active.sort(key=lambda x: x.get("last_message_at") or "", reverse=True)
+        return pinned + self_idle + self_active + others
+
+    def _self_chat_list_row(self, session: Session) -> dict[str, Any]:
+        user = self.db.get_user_by_id(session.user.id) or session.user
+        settings = self.db.get_self_chat_settings(user.id)
+        last = self.db.get_self_chat_last(user.id)
+        return {
+            "id": user.id,
+            "username": user.username,
+            "display_name": user.display_name or user.username,
+            "about": "Message yourself",
+            "avatar_media_id": user.avatar_media_id,
+            "pinned": bool(settings["pinned"]) if settings else False,
+            "archived": bool(settings["archived"]) if settings else False,
+            "muted_until": settings["muted_until"] if settings else None,
+            "unread": 0,
+            "last_message_id": int(last["id"]) if last else None,
+            "last_message_at": last["created_at"] if last else None,
+            "last_msg_type": last["msg_type"] if last else None,
+            "last_sender_id": int(last["sender_id"]) if last else None,
+            "last_ciphertext": last["ciphertext"] if last else None,
+            "last_nonce": last["nonce"] if last else None,
+            "last_key_for_recipient": last["key_for_recipient"] if last else None,
+            "last_key_for_sender": last["key_for_sender"] if last else None,
+            "last_deleted_everyone": int(last["deleted_everyone"]) if last else 0,
+            "is_self": True,
+        }
 
     def send_message(
         self,
@@ -325,19 +379,19 @@ class ChatService:
         forwarded: bool = False,
     ) -> dict[str, Any]:
         text = (text or "").strip()
-        if msg_type == "text" and not text:
+        if msg_type in ("text", "sticker", "gif") and not text:
             raise ChatError("Message cannot be empty.")
         recipient = self.db.get_user_by_username(recipient_username)
         if recipient is None:
             raise ChatError("Recipient not found.")
-        if recipient.id == session.user.id:
-            raise ChatError("Cannot message yourself.")
-        if self.db.is_blocked(recipient.id, session.user.id):
-            raise ChatError("You cannot message this user.")
-        if self.db.is_blocked(session.user.id, recipient.id):
-            raise ChatError("You have blocked this user. Unblock to send messages.")
+        is_self = recipient.id == session.user.id
+        if not is_self:
+            if self.db.is_blocked(recipient.id, session.user.id):
+                raise ChatError("You cannot message this user.")
+            if self.db.is_blocked(session.user.id, recipient.id):
+                raise ChatError("You have blocked this user. Unblock to send messages.")
 
-        payload = text if msg_type == "text" else (text or msg_type)
+        payload = text if msg_type in ("text", "sticker", "gif") else (text or msg_type)
         encrypted = crypto_engine.encrypt_message(
             plaintext=payload,
             recipient_public_pem=recipient.public_pem,
@@ -355,7 +409,7 @@ class ChatService:
             media_id=media_id,
             forwarded=forwarded,
         )
-        return {"id": rec.id, "created_at": rec.created_at}
+        return {"id": rec.id, "created_at": rec.created_at, "is_self": is_self}
 
     def forward_message(
         self, session: Session, message_id: int, targets: list[str]
@@ -574,6 +628,8 @@ class ChatService:
         peer = self.db.get_user_by_username(username)
         if peer is None:
             raise ChatError("User not found.")
+        if peer.id == session.user.id:
+            raise ChatError("You cannot block yourself.")
         if blocked:
             self.db.block_user(session.user.id, peer.id)
         else:
@@ -677,6 +733,192 @@ class ChatService:
             }
             for r in rows
         ]
+
+    def _resolve_gallery_scope(
+        self, session: Session, *, contact: str | None, group_id: int | None
+    ) -> tuple[int | None, int | None]:
+        peer_id = None
+        scoped_group = None
+        if group_id is not None:
+            if not self.db.is_group_member(group_id, session.user.id):
+                raise ChatError("Not a group member.")
+            scoped_group = group_id
+        elif contact:
+            peer = self.db.get_user_by_username(contact)
+            if peer is None:
+                raise ChatError("User not found.")
+            peer_id = peer.id
+        return peer_id, scoped_group
+
+    @staticmethod
+    def _encode_gallery_cursor(created_at: str, sort_key: str) -> str:
+        raw = f"{created_at}\n{sort_key}"
+        return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii")
+
+    @staticmethod
+    def _decode_gallery_cursor(cursor: str | None) -> tuple[str | None, str | None]:
+        if not cursor:
+            return None, None
+        try:
+            raw = base64.urlsafe_b64decode(cursor.encode("ascii")).decode("utf-8")
+            created_at, sort_key = raw.split("\n", 1)
+            return created_at, sort_key
+        except Exception as exc:
+            raise ChatError("Invalid gallery cursor.") from exc
+
+    def gallery_attachments(
+        self,
+        session: Session,
+        *,
+        category: str = "media",
+        contact: str | None = None,
+        group_id: int | None = None,
+        cursor: str | None = None,
+        limit: int = 48,
+    ) -> dict[str, Any]:
+        if category not in ("media", "docs"):
+            raise ChatError("Invalid gallery category.")
+        limit = max(1, min(int(limit or 48), 100))
+        peer_id, scoped_group = self._resolve_gallery_scope(
+            session, contact=contact, group_id=group_id
+        )
+        before_created_at, before_key = self._decode_gallery_cursor(cursor)
+        rows = self.db.user_gallery_attachment_rows(
+            session.user.id,
+            category=category,
+            peer_id=peer_id,
+            group_id=scoped_group,
+            before_created_at=before_created_at,
+            before_key=before_key,
+            limit=limit + 1,
+        )
+        has_more = len(rows) > limit
+        rows = rows[:limit]
+        items = []
+        for r in rows:
+            media_id = int(r["media_id"])
+            items.append(
+                {
+                    "id": f"{r['chat_kind']}:{r['message_id']}",
+                    "message_id": int(r["message_id"]),
+                    "media_id": media_id,
+                    "msg_type": r["msg_type"],
+                    "filename": r["filename"],
+                    "mime_type": r["mime_type"],
+                    "size_bytes": r["size_bytes"],
+                    "created_at": r["created_at"],
+                    "chat_kind": r["chat_kind"],
+                    "chat_username": r["chat_username"],
+                    "chat_name": r["chat_name"],
+                    "group_id": int(r["group_id"]) if r["group_id"] is not None else None,
+                    "mine": int(r["sender_id"]) == session.user.id,
+                    "url": f"/api/media/{media_id}",
+                }
+            )
+        next_cursor = None
+        if has_more and rows:
+            last = rows[-1]
+            next_cursor = self._encode_gallery_cursor(str(last["created_at"]), str(last["sort_key"]))
+        return {"items": items, "next_cursor": next_cursor, "has_more": has_more}
+
+    def gallery_links(
+        self,
+        session: Session,
+        *,
+        contact: str | None = None,
+        group_id: int | None = None,
+        cursor: str | None = None,
+        limit: int = 40,
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit or 40), 80))
+        peer_id, scoped_group = self._resolve_gallery_scope(
+            session, contact=contact, group_id=group_id
+        )
+        before_created_at, before_key = self._decode_gallery_cursor(cursor)
+        # Scan a larger message page to find enough URLs after decrypt.
+        scan_limit = max(limit * 3, 60)
+        rows = self.db.user_gallery_text_message_rows(
+            session.user.id,
+            msg_types=("text", "gif"),
+            peer_id=peer_id,
+            group_id=scoped_group,
+            before_created_at=before_created_at,
+            before_key=before_key,
+            limit=scan_limit,
+        )
+        url_re = re.compile(r"https?://[^\s<>\"']+")
+        items: list[dict[str, Any]] = []
+        last_row = None
+        for r in rows:
+            last_row = r
+            text = ""
+            try:
+                if r["chat_kind"] == "dm":
+                    peer = self.db.get_user_by_id(int(r["peer_user_id"]))
+                    if peer is None:
+                        continue
+                    rec = MessageRecord(
+                        id=int(r["message_id"]),
+                        sender_id=int(r["sender_id"]),
+                        recipient_id=int(r["recipient_id"]),
+                        ciphertext=r["ciphertext"],
+                        nonce=r["nonce"],
+                        key_for_recipient=r["key_for_recipient"],
+                        key_for_sender=r["key_for_sender"],
+                        created_at=r["created_at"],
+                        msg_type=r["msg_type"],
+                    )
+                    text = self._decrypt_record(session, rec, peer)
+                else:
+                    wrap = self.db.get_group_message_key(int(r["message_id"]), session.user.id)
+                    if not wrap:
+                        continue
+                    raw = crypto_engine.decrypt_bytes_with_wrap(
+                        r["group_ciphertext"], r["group_nonce"], wrap, session.private_key
+                    )
+                    text = raw.decode("utf-8", errors="replace")
+            except Exception:
+                continue
+
+            if r["msg_type"] == "gif" and text.startswith("http"):
+                urls = [text.strip()]
+            else:
+                urls = url_re.findall(text or "")
+
+            for url in urls:
+                url = url.rstrip(").,;]")
+                try:
+                    domain = urlparse(url).netloc or url
+                except Exception:
+                    domain = url
+                items.append(
+                    {
+                        "id": f"{r['chat_kind']}:{r['message_id']}:{len(items)}",
+                        "message_id": int(r["message_id"]),
+                        "url": url,
+                        "domain": domain,
+                        "preview_text": (text or "")[:160],
+                        "created_at": r["created_at"],
+                        "chat_kind": r["chat_kind"],
+                        "chat_username": r["chat_username"],
+                        "chat_name": r["chat_name"],
+                        "group_id": int(r["group_id"]) if r["group_id"] is not None else None,
+                        "mine": int(r["sender_id"]) == session.user.id,
+                        "msg_type": r["msg_type"],
+                    }
+                )
+                if len(items) >= limit:
+                    break
+            if len(items) >= limit:
+                break
+
+        has_more = len(rows) >= scan_limit and last_row is not None
+        next_cursor = None
+        if has_more and last_row is not None:
+            next_cursor = self._encode_gallery_cursor(
+                str(last_row["created_at"]), str(last_row["sort_key"])
+            )
+        return {"items": items[:limit], "next_cursor": next_cursor, "has_more": has_more}
 
     def broadcast(self, session: Session, targets: list[str], text: str) -> list[str]:
         text = (text or "").strip()
@@ -903,7 +1145,7 @@ class ChatService:
         if not self.db.is_group_member(group_id, session.user.id):
             raise ChatError("Not a group member.")
         text = (text or "").strip()
-        if msg_type == "text" and not text:
+        if msg_type in ("text", "sticker", "gif") and not text:
             raise ChatError("Message cannot be empty.")
         member_ids = self.db.group_member_ids(group_id)
         pems = {}
@@ -911,7 +1153,7 @@ class ChatService:
             u = self.db.get_user_by_id(uid)
             if u:
                 pems[uid] = u.public_pem
-        payload = (text if msg_type == "text" else (text or msg_type)).encode("utf-8")
+        payload = (text if msg_type in ("text", "sticker", "gif") else (text or msg_type)).encode("utf-8")
         ct, nonce, wraps = crypto_engine.encrypt_bytes_for_many(payload, pems)
         mid = self.db.save_group_message(
             group_id,
