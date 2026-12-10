@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/shared/api/client";
 import { useTheme } from "@/app/providers/ThemeProvider.jsx";
+import { usePreviewSandbox } from "@/features/chat/components/ai-theme/preview/PreviewSandbox.jsx";
+import { LogoutIcon } from "@/shared/icons";
 import { avatarHue, initials } from "../utils";
 import { makeContactQrDataUrl } from "@/shared/lib/qrcode";
+import { makeContactShareUrl } from "@/shared/lib/contactLink";
 
 const PREFS_KEY = "cipherlink-prefs";
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -133,7 +136,25 @@ function InfoDialog({ title, body, onClose }) {
 }
 
 function QrDialog({ username, displayName, onClose }) {
-  const qr = useMemo(() => makeContactQrDataUrl(username), [username]);
+  const fallbackUrl = makeContactShareUrl(
+    username,
+    typeof window !== "undefined" ? window.location.origin : ""
+  );
+  const [qr, setQr] = useState({ url: fallbackUrl, dataUrl: "", local: true });
+
+  useEffect(() => {
+    let cancelled = false;
+    makeContactQrDataUrl(username)
+      .then((next) => {
+        if (!cancelled) setQr(next);
+      })
+      .catch(() => {
+        if (!cancelled) setQr({ url: fallbackUrl, dataUrl: "", local: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [username, fallbackUrl]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -159,10 +180,17 @@ function QrDialog({ username, displayName, onClose }) {
         <p className="cl-prof-dialog-body">
           Others can scan this to open a chat with <strong>{displayName || username}</strong>.
         </p>
-        <img className="cl-prof-qr-img" src={qr.dataUrl} alt={`QR code for @${username}`} />
+        {qr.dataUrl ? (
+          <img className="cl-prof-qr-img" src={qr.dataUrl} alt={`QR code for @${username}`} />
+        ) : (
+          <div className="cl-prof-qr-img" aria-hidden="true" />
+        )}
         <p className="cl-prof-qr-user">@{username}</p>
+        {qr.local ? (
+          <p className="cl-prof-qr-hint">Phones must be on the same Wi‑Fi as this computer.</p>
+        ) : null}
         <div className="cl-prof-dialog-actions">
-          <button type="button" className="ghost" onClick={copyLink}>
+          <button type="button" className="ghost" onClick={copyLink} disabled={!qr.url}>
             Copy link
           </button>
           <button type="button" onClick={onClose}>
@@ -211,6 +239,7 @@ export default function ProfilePanel({
   onProfileSaved,
 }) {
   const { preference, resolved } = useTheme();
+  const preview = usePreviewSandbox();
   const fileRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -226,11 +255,13 @@ export default function ProfilePanel({
   const [logoutBusy, setLogoutBusy] = useState(false);
   const twoStepOn = loadTwoStep();
   const themeLabel =
-    preference === "system"
-      ? `System (${resolved === "dark" ? "Dark" : "Light"})`
-      : preference === "dark"
-        ? "Dark theme"
-        : "Light theme";
+    preference === "ai"
+      ? "Infinite Palette"
+      : preference === "system"
+        ? `System (${resolved === "dark" ? "Dark" : "Light"})`
+        : preference === "dark"
+          ? "Dark theme"
+          : "Light theme";
 
   const dirty = useMemo(() => {
     if (!baseline) return false;
@@ -248,7 +279,9 @@ export default function ProfilePanel({
       setLoading(true);
       setError("");
       try {
-        const data = await api.profile();
+        const data = preview?.enabled
+          ? { profile: preview.profile || { username: user?.username, display_name: user?.display_name || user?.username, about: "Available · Encrypted profile" } }
+          : await api.profile();
         if (!alive) return;
         const p = data.profile;
         setBaseline({
@@ -290,6 +323,10 @@ export default function ProfilePanel({
   }
 
   async function saveChanges() {
+    if (preview?.enabled) {
+      onToast?.("Preview only — profile changes are mocked.");
+      return;
+    }
     if (!dirty || saving) return;
     setSaving(true);
     setError("");
@@ -365,7 +402,15 @@ export default function ProfilePanel({
 
   return (
     <section className="cl-profile-page" aria-label="Profile">
-      <div className="cl-profile-glow" aria-hidden="true" />
+      <div className="cl-profile-glow" aria-hidden="true">
+        <span className="cl-profile-orb o1" />
+        <span className="cl-profile-orb o2" />
+        <span className="cl-profile-orb o3" />
+        <span className="cl-profile-curve c1" />
+        <span className="cl-profile-curve c2" />
+        <span className="cl-profile-spark s1" />
+        <span className="cl-profile-spark s2" />
+      </div>
 
       <header className="cl-profile-top">
         <div className="cl-profile-top-left">
@@ -398,47 +443,110 @@ export default function ProfilePanel({
             ) : null}
 
             <div className="cl-profile-hero">
-              <div className="cl-profile-avatar-wrap">
-                <button
-                  type="button"
-                  className="cl-profile-avatar"
-                  style={
-                    avatarSrc
-                      ? undefined
-                      : { background: `hsl(${avatarHue(username)} 55% 42%)` }
-                  }
-                  onClick={() => fileRef.current?.click()}
-                  aria-label="Change profile photo"
-                >
-                  {avatarSrc ? (
-                    <img src={avatarSrc} alt="" />
-                  ) : (
-                    <span>{initials(displayName || username)}</span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className="cl-profile-avatar-edit"
-                  onClick={() => fileRef.current?.click()}
-                  aria-label="Edit profile photo"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      d="M5 16.5 14.8 6.7a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L9 20.5H5v-4Z"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  hidden
-                  onChange={onPickAvatar}
-                />
+              <div className="cl-profile-hero-frame">
+                <div className="cl-profile-hero-art" aria-hidden="true">
+                  <span className="cl-ph-glow" />
+                  <span className="cl-ph-orb o1" />
+                  <span className="cl-ph-orb o2" />
+                  <span className="cl-ph-orb o3" />
+                  <span className="cl-ph-orb o4" />
+                  <span className="cl-ph-spark s1" />
+                  <span className="cl-ph-spark s2" />
+                  <span className="cl-ph-spark s3" />
+                </div>
+
+                <p className="cl-ph-quote left" aria-hidden="true">
+                  Your
+                  <br />
+                  Person
+                  <br />
+                  Brightest
+                  <br />
+                  Conversations ♡
+                </p>
+                <svg className="cl-ph-arrow left" viewBox="0 0 64 48" aria-hidden="true">
+                  <path
+                    d="M8 36c10-18 22-26 40-28"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M40 4c4 2 8 4 10 8M40 4c2 5 3 9 2 14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                  />
+                </svg>
+
+                <div className="cl-profile-avatar-wrap">
+                  <button
+                    type="button"
+                    className="cl-profile-avatar"
+                    style={
+                      avatarSrc
+                        ? undefined
+                        : { background: `hsl(${avatarHue(username)} 55% 42%)` }
+                    }
+                    onClick={() => fileRef.current?.click()}
+                    aria-label="Change profile photo"
+                  >
+                    {avatarSrc ? (
+                      <img src={avatarSrc} alt="" />
+                    ) : (
+                      <span>{initials(displayName || username)}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="cl-profile-avatar-edit"
+                    onClick={() => fileRef.current?.click()}
+                    aria-label="Edit profile photo"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M5 16.5 14.8 6.7a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L9 20.5H5v-4Z"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    hidden
+                    onChange={onPickAvatar}
+                  />
+                </div>
+
+                <svg className="cl-ph-arrow right" viewBox="0 0 64 48" aria-hidden="true">
+                  <path
+                    d="M56 36C46 18 34 10 16 8"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M24 4c-4 2-8 4-10 8M24 4c-2 5-3 9-2 14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <p className="cl-ph-quote right" aria-hidden="true">
+                  A better you
+                  <br />
+                  for bigger
+                  <br />
+                  chats ♡
+                </p>
               </div>
 
               <button
@@ -583,12 +691,7 @@ export default function ProfilePanel({
             <div className="cl-prof-card danger">
               <Row
                 danger
-                icon={
-                  <svg viewBox="0 0 24 24">
-                    <path d="M10 7V5.8A1.8 1.8 0 0 1 11.8 4h.4A1.8 1.8 0 0 1 14 5.8V7M6.5 9.5h11l-.8 9.2a2 2 0 0 1-2 1.8H9.3a2 2 0 0 1-2-1.8L6.5 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-                    <path d="M9.5 9.5V7h5v2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                  </svg>
-                }
+                icon={<LogoutIcon />}
                 title="Log out"
                 subtitle="Log out from this device"
                 onClick={() => setDialog("logout")}

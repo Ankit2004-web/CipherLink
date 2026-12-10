@@ -1,3 +1,12 @@
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  BubbleChatIcon as HiBubbleChat,
+  PhoneCallIcon as HiPhoneCall,
+  Album02Icon as HiAlbum,
+  Settings01Icon as HiSettings,
+  Video01Icon as HiVideo,
+} from "@hugeicons/core-free-icons";
+
 export function UserIcon({ className = "icon" }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -106,7 +115,7 @@ export function MicrosoftIcon({ className = "icon" }) {
   );
 }
 
-/* ── Gen-Z / modern messenger icons (rounded, bold strokes) ── */
+/* ── CipherLink rail icons via Hugeicons (stroke rounded) ── */
 
 const ICO = {
   fill: "none",
@@ -116,58 +125,60 @@ const ICO = {
   strokeLinejoin: "round",
 };
 
-export function ChatBubbleIcon({ className = "icon" }) {
+function RailHugeIcon({ icon, className = "icon" }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M7.5 19.5 4 21l.8-3.5A8.5 8.5 0 1 1 12 20.5a8.4 8.4 0 0 1-4.5-1Z"
-        {...ICO}
-      />
-      <path d="M8.5 11h7M8.5 14h4.5" {...ICO} />
-    </svg>
+    <HugeiconsIcon
+      icon={icon}
+      size={24}
+      color="currentColor"
+      strokeWidth={1.8}
+      className={className}
+    />
   );
+}
+
+export function ChatBubbleIcon({ className = "icon" }) {
+  return <RailHugeIcon icon={HiBubbleChat} className={className} />;
 }
 
 export function PhoneIcon({ className = "icon" }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M8.5 3.8c.6-.6 1.5-.6 2 0l1.5 1.5c.5.5.6 1.3.2 1.9l-.9 1.4c-.3.5-.2 1.1.2 1.5l2.8 2.8c.4.4 1 .5 1.5.2l1.4-.9c.6-.4 1.4-.3 1.9.2l1.5 1.5c.6.6.6 1.5 0 2l-1.2 1.2c-.7.7-1.7 1-2.7.8-2.5-.5-5.4-2.3-8-4.9s-4.4-5.5-4.9-8c-.2-1 .1-2 .8-2.7L8.5 3.8Z"
-        {...ICO}
-      />
-    </svg>
-  );
+  return <RailHugeIcon icon={HiPhoneCall} className={className} />;
 }
 
+/** Status: center dot + three outer arcs (stories-style) */
 export function StatusRingIcon({ className = "icon" }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="2" strokeDasharray="14 7" strokeLinecap="round" />
-      <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+      <circle cx="12" cy="12" r="2.4" fill="currentColor" />
+      {/* Gaps at 12 / 4 / 8 o'clock — three ~100° arcs */}
+      <path
+        d="M13.48 3.63A8.5 8.5 0 0 0 19.99 14.91"
+        stroke="currentColor"
+        strokeWidth="2.15"
+        strokeLinecap="round"
+      />
+      <path
+        d="M18.51 17.47A8.5 8.5 0 0 0 5.49 17.47"
+        stroke="currentColor"
+        strokeWidth="2.15"
+        strokeLinecap="round"
+      />
+      <path
+        d="M4.01 14.91A8.5 8.5 0 0 0 10.52 3.63"
+        stroke="currentColor"
+        strokeWidth="2.15"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
 
 export function MediaStackIcon({ className = "icon" }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="4" y="6" width="13" height="13" rx="3" {...ICO} />
-      <path d="M4 15.5 7.2 12l2.4 2.2 3-3.6L17 15.5" {...ICO} />
-      <path d="M9 4h9a3 3 0 0 1 3 3v9" {...ICO} />
-    </svg>
-  );
+  return <RailHugeIcon icon={HiAlbum} className={className} />;
 }
 
 export function SettingsGearIcon({ className = "icon" }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" {...ICO} />
-      <path
-        d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"
-        {...ICO}
-      />
-    </svg>
-  );
+  return <RailHugeIcon icon={HiSettings} className={className} />;
 }
 
 export function NewChatIcon({ className = "icon" }) {
@@ -193,12 +204,7 @@ export function MoreVerticalIcon({ className = "icon" }) {
 }
 
 export function VideoCallIcon({ className = "icon" }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3" y="7" width="12" height="10" rx="2.5" {...ICO} />
-      <path d="M15 10.2 20.5 7v10L15 13.8v-3.6Z" {...ICO} />
-    </svg>
-  );
+  return <RailHugeIcon icon={HiVideo} className={className} />;
 }
 
 export function SearchIcon({ className = "icon" }) {
@@ -235,6 +241,21 @@ export function PlusIcon({ className = "icon" }) {
   );
 }
 
+/** WhatsApp-style attachment / paperclip control. */
+export function PaperclipIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M21.44 11.05l-8.49 8.49a5.5 5.5 0 0 1-7.78-7.78l8.49-8.49a3.5 3.5 0 0 1 4.95 4.95l-8.49 8.49a1.5 1.5 0 1 1-2.12-2.12l7.78-7.78"
+        {...ICO}
+        strokeWidth="1.85"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function SmileIcon({ className = "icon" }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -242,6 +263,21 @@ export function SmileIcon({ className = "icon" }) {
       <circle cx="9" cy="10.2" r="1.15" fill="currentColor" />
       <circle cx="15" cy="10.2" r="1.15" fill="currentColor" />
       <path d="M8.6 14.2c1 1.5 2.2 2.2 3.4 2.2s2.4-.7 3.4-2.2" {...ICO} />
+    </svg>
+  );
+}
+
+export function StickerIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M7.5 3.75h6.2c.4 0 .78.16 1.06.44l5.05 5.05c.28.28.44.66.44 1.06v7.95A2.75 2.75 0 0 1 17.5 20.25h-10A2.75 2.75 0 0 1 4.75 17.5v-11A2.75 2.75 0 0 1 7.5 3.75Z"
+        {...ICO}
+      />
+      <path d="M13.25 3.9v4.35c0 .69.56 1.25 1.25 1.25h4.35" {...ICO} />
+      <circle cx="9.2" cy="12.4" r="0.95" fill="currentColor" />
+      <circle cx="14.3" cy="12.4" r="0.95" fill="currentColor" />
+      <path d="M9.1 15.35c.85 1.1 1.85 1.6 2.9 1.6s2.05-.5 2.9-1.6" {...ICO} />
     </svg>
   );
 }
@@ -260,6 +296,129 @@ export function MicIcon({ className = "icon" }) {
     <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <rect x="9" y="3.5" width="6" height="11" rx="3" {...ICO} />
       <path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3.5M9.5 20.5h5" {...ICO} />
+    </svg>
+  );
+}
+
+export function UsersGroupIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="9" cy="8.5" r="3.2" {...ICO} />
+      <path d="M3.5 18.5c.6-2.8 2.7-4.3 5.5-4.3s4.9 1.5 5.5 4.3" {...ICO} />
+      <circle cx="16.5" cy="9" r="2.5" {...ICO} />
+      <path d="M15.2 14.2c1.9.3 3.4 1.4 4.1 3.3" {...ICO} />
+    </svg>
+  );
+}
+
+export function MegaphoneIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4.5 14.5v-5L19 5.5v13L4.5 14.5Z" {...ICO} />
+      <path d="M4.5 9.5v5c0 1.4 1.1 2.5 2.5 2.5h.8" {...ICO} />
+      <path d="M10.5 16.8v2.4a1.6 1.6 0 0 0 2.6 1.3l1.1-.9" {...ICO} />
+    </svg>
+  );
+}
+
+export function StarOutlineIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 3.8 14.4 9l5.6.5-4.2 3.7 1.3 5.5L12 15.9 6.9 18.7l1.3-5.5L4 9.5 9.6 9 12 3.8Z"
+        {...ICO}
+      />
+    </svg>
+  );
+}
+
+export function LogoutIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M10 4.5H7.75A3.25 3.25 0 0 0 4.5 7.75v8.5A3.25 3.25 0 0 0 7.75 19.5H10"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M13.25 12H20M16.75 8.5 20.25 12l-3.5 3.5"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function KeyIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="8" cy="15" r="3.2" stroke="currentColor" strokeWidth="1.7" />
+      <path
+        d="M10.4 13.2 20 4.8m-3.2.4 2.8 2.8M16.2 7.4l1.6 1.6"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function UserPlusIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 12a3.6 3.6 0 1 0-3.6-3.6A3.6 3.6 0 0 0 12 12Zm6.2 1.1V15.5m0 0V17.9m0-2.4H16m2.2 0H20.6M4.6 18.4c0-2.2 2.7-4 7.4-4"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function SunIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.4" stroke="currentColor" strokeWidth="1.7" />
+      <path
+        d="M12 3.6v1.7M12 18.7v1.7M4.8 12H3.1M20.9 12h-1.7M6.3 6.3l1.2 1.2M16.5 16.5l1.2 1.2M17.7 6.3l-1.2 1.2M7.5 16.5l-1.2 1.2"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function MoonIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M16.8 13.6A6.4 6.4 0 0 1 10.2 5.4 7 7 0 1 0 16.8 13.6Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function CheckIcon({ className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M5.5 12.5 10 17l8.5-9.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

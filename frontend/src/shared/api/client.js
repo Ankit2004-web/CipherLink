@@ -17,7 +17,7 @@ async function request(url, options = {}) {
 }
 
 export const api = {
-  me: () => request("/api/auth/me"),
+  me: (options = {}) => request("/api/auth/me", options),
   login: (username, password) =>
     request("/api/auth/login", {
       method: "POST",
@@ -37,7 +37,15 @@ export const api = {
     }),
   contacts: () => request("/api/contacts"),
   chats: (filter = "all") => request(`/api/chats?filter=${encodeURIComponent(filter)}`),
-  messages: (contact) => request(`/api/messages/${encodeURIComponent(contact)}`),
+  messages: (contact, opts = {}) => {
+    const params = new URLSearchParams();
+    if (opts.markRead === false) params.set("mark_read", "0");
+    if (opts.limit) params.set("limit", String(opts.limit));
+    const qs = params.toString();
+    return request(
+      `/api/messages/${encodeURIComponent(contact)}${qs ? `?${qs}` : ""}`
+    );
+  },
   searchMessages: (contact, q) =>
     request(`/api/messages/${encodeURIComponent(contact)}/search?q=${encodeURIComponent(q)}`),
   send: (contact, text, extra = {}) =>
@@ -91,10 +99,15 @@ export const api = {
   createStatus: (payload) =>
     request("/api/status", { method: "POST", body: JSON.stringify(payload) }),
   groups: () => request("/api/groups"),
-  createGroup: (name, members) =>
+  createGroup: (name, members, description = "") =>
     request("/api/groups", {
       method: "POST",
-      body: JSON.stringify({ name, members }),
+      body: JSON.stringify({ name, members, description }),
+    }),
+  setGroupAvatar: (groupId, avatarMediaId) =>
+    request(`/api/groups/${groupId}/avatar`, {
+      method: "POST",
+      body: JSON.stringify({ avatar_media_id: avatarMediaId }),
     }),
   groupMessages: (groupId) => request(`/api/groups/${groupId}/messages`),
   groupSend: (groupId, text, extra = {}) =>
@@ -119,6 +132,11 @@ export const api = {
   settings: () => request("/api/settings"),
   updateSettings: (data) =>
     request("/api/settings", { method: "POST", body: JSON.stringify(data) }),
+  generateWallpaper: (prompt) =>
+    request("/api/wallpapers/generate", {
+      method: "POST",
+      body: JSON.stringify({ prompt }),
+    }),
   starred: () => request("/api/starred"),
   chatMedia: (contact) =>
     request(`/api/chats/${encodeURIComponent(contact)}/media`),
@@ -163,5 +181,17 @@ export const api = {
     request(`/api/groups/${groupId}/members`, {
       method: "DELETE",
       body: JSON.stringify({ username }),
+    }),
+  generateGroupNameSuggestions: (input, opts = {}) =>
+    request("/api/ai/group-name-suggestions", {
+      method: "POST",
+      body: JSON.stringify({ input }),
+      signal: opts.signal,
+    }),
+  generateGroupDescriptionSuggestions: (groupName, existingDescription = "", opts = {}) =>
+    request("/api/ai/group-description-suggestions", {
+      method: "POST",
+      body: JSON.stringify({ groupName, existingDescription }),
+      signal: opts.signal,
     }),
 };

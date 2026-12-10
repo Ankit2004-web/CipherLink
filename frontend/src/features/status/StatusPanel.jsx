@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/shared/api/client";
+import { usePreviewSandbox } from "@/features/chat/components/ai-theme/preview/PreviewSandbox.jsx";
 import { avatarHue, formatTime, initials } from "@/features/chat/utils";
 
 export default function StatusPanel({ user }) {
-  const [statuses, setStatuses] = useState([]);
+  const preview = usePreviewSandbox();
+  const [statuses, setStatuses] = useState(() => preview?.statuses || []);
   const [text, setText] = useState("");
   const [composeOpen, setComposeOpen] = useState(false);
   const [active, setActive] = useState(null);
@@ -11,15 +13,20 @@ export default function StatusPanel({ user }) {
   const [error, setError] = useState("");
 
   async function load() {
+    if (preview?.enabled) {
+      setStatuses(preview.statuses || []);
+      return;
+    }
     const data = await api.statuses();
     setStatuses(data.statuses || []);
   }
 
   useEffect(() => {
     load().catch((e) => setError(e.message));
+    if (preview?.enabled) return undefined;
     const t = setInterval(() => load().catch(() => {}), 8000);
     return () => clearInterval(t);
-  }, []);
+  }, [preview]);
 
   const mine = useMemo(() => statuses.find((s) => s.mine), [statuses]);
   const others = useMemo(() => statuses.filter((s) => !s.mine), [statuses]);
@@ -27,6 +34,11 @@ export default function StatusPanel({ user }) {
   async function publish(e) {
     e.preventDefault();
     if (!text.trim()) return;
+    if (preview?.enabled) {
+      setText("");
+      setComposeOpen(false);
+      return;
+    }
     try {
       await api.createStatus({ kind: "text", body: text.trim() });
       setText("");

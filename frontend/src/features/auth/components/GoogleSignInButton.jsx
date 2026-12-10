@@ -1,6 +1,7 @@
 import { useEffect, useCallback, useState } from "react";
 import { api } from "@/shared/api/client";
 import { GoogleIcon } from "@/shared/icons";
+import { usePreviewSandbox } from "@/features/chat/components/ai-theme/preview/PreviewSandbox.jsx";
 
 function loadGoogleScript() {
   return new Promise((resolve, reject) => {
@@ -26,6 +27,7 @@ function loadGoogleScript() {
 }
 
 export default function GoogleSignInButton({ onSuccess, onError, disabled = false }) {
+  const preview = usePreviewSandbox();
   const [enabled, setEnabled] = useState(false);
   const [clientId, setClientId] = useState("");
   const [ready, setReady] = useState(false);
@@ -85,6 +87,10 @@ export default function GoogleSignInButton({ onSuccess, onError, disabled = fals
   }, [ready, enabled, clientId, handleCredential]);
 
   async function handleClick() {
+    if (preview?.enabled) {
+      onError?.("Preview only — sign-in is mocked.");
+      return;
+    }
     if (!ready || !enabled || busy || disabled) return;
     setBusy(true);
     try {

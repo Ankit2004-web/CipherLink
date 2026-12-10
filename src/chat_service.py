@@ -28,6 +28,22 @@ from .google_auth import GoogleProfile, verify_google_id_token
 MEDIA_ROOT = Path(__file__).resolve().parents[1] / "data" / "media"
 
 
+def _sticker_chat_preview(plaintext: str) -> str:
+    """Human preview for sticker messages (structured JSON or legacy emoji)."""
+    text = (plaintext or "").strip()
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict) and data.get("kind") == "sticker":
+                name = str(data.get("name") or "").strip()
+                return f"🎭 {name}" if name else "🎭 Sticker"
+        except Exception:
+            pass
+    if text and len(text) <= 16 and "\n" not in text:
+        return text
+    return "🎭 Sticker"
+
+
 class ChatError(Exception):
     """Domain error for chat operations."""
 
@@ -66,7 +82,7 @@ class DecryptedChatMessage:
     delivered_at: str | None = None
     read_at: str | None = None
     forwarded: bool = False
-    status: str = "sent"  # sent | delivered | read
+    status: str = "sent"  # pending | sent | delivered | read
 
 
 class ChatService:
@@ -207,6 +223,8 @@ class ChatService:
         about: str | None = None,
         avatar_media_id: int | None = None,
     ) -> dict[str, Any]:
+        if display_name is not None and not str(display_name).strip():
+            raise ChatError("Display name cannot be empty.")
         if avatar_media_id is not None:
             media = self.db.get_media(avatar_media_id)
             if media is None:
@@ -274,7 +292,7 @@ class ChatService:
                     elif row["last_msg_type"] == "file":
                         preview = "📎 File"
                     elif row["last_msg_type"] == "sticker":
-                        preview = preview or "🎭 Sticker"
+                        preview = _sticker_chat_preview(preview)
                     elif row["last_msg_type"] == "gif":
                         preview = "🎞️ GIF"
                 except Exception:
@@ -291,6 +309,7 @@ class ChatService:
                 "pinned": row["pinned"],
                 "archived": row["archived"],
                 "muted": bool(row["muted_until"]),
+                "disappear_seconds": int(row.get("disappear_seconds") or 0),
                 "unread": 0 if row.get("is_self") else row["unread"],
                 "last_message_at": row["last_message_at"],
                 "last_preview": preview,
@@ -316,11 +335,13 @@ class ChatService:
                         "id": g["id"],
                         "username": f"group:{g['id']}",
                         "display_name": g["name"],
-                        "about": f"{len(g['members'])} members",
-                        "avatar_media_id": None,
+                        "about": (g.get("description") or "").strip()
+                        or f"{len(g['members'])} members",
+                        "avatar_media_id": g.get("avatar_media_id"),
                         "pinned": False,
                         "archived": False,
                         "muted": False,
+                        "disappear_seconds": 0,
                         "unread": 0,
                         "last_message_at": None,
                         "last_preview": "Group chat",
@@ -354,6 +375,7 @@ class ChatService:
             "pinned": bool(settings["pinned"]) if settings else False,
             "archived": bool(settings["archived"]) if settings else False,
             "muted_until": settings["muted_until"] if settings else None,
+            "disappear_seconds": int(settings["disappear_seconds"] or 0) if settings else 0,
             "unread": 0,
             "last_message_id": int(last["id"]) if last else None,
             "last_message_at": last["created_at"] if last else None,
@@ -409,7 +431,19 @@ class ChatService:
             media_id=media_id,
             forwarded=forwarded,
         )
-        return {"id": rec.id, "created_at": rec.created_at, "is_self": is_self}
+        status = "sent"
+        if rec.read_at:
+            status = "read"
+        elif rec.delivered_at:
+            status = "delivered"
+        return {
+            "id": rec.id,
+            "created_at": rec.created_at,
+            "is_self": is_self,
+            "status": status,
+            "delivered_at": rec.delivered_at,
+            "read_at": rec.read_at,
+        }
 
     def forward_message(
         self, session: Session, message_id: int, targets: list[str]
@@ -438,30 +472,31 @@ class ChatService:
         return sent
 
     def get_conversation(
-        self, session: Session, other_username: str, *, mark_read: bool = True
+        self, session: Session, other_username: str, *, mark_read: bool = True, limit: int = 200
     ) -> list[DecryptedChatMessage]:
         other = self.db.get_user_by_username(other_username)
         if other is None:
             raise ChatError("User not found.")
 
-        self.db.heartbeat(session.user.id)
-        self.db.mark_delivered(session.user.id, other.id)
-        # Honor recipient read-receipt preference (WhatsApp-style)
-        peer_presence = self.db.get_presence_row(other.id)
-        receipts_on = True
-        if peer_presence is not None:
-            try:
-                receipts_on = bool(peer_presence["read_receipts"])
-            except (KeyError, IndexError, TypeError):
-                receipts_on = True
-        if mark_read and receipts_on:
-            self.db.mark_read(session.user.id, other.id)
+        # Delivered/read updates only when the user is actively viewing (mark_read).
+        # Silent polls skip writes so polling stays cheap.
+        if mark_read:
+            self.db.mark_delivered(session.user.id, other.id)
+            peer_presence = self.db.get_presence_row(other.id)
+            receipts_on = True
+            if peer_presence is not None:
+                try:
+                    receipts_on = bool(peer_presence["read_receipts"])
+                except (KeyError, IndexError, TypeError):
+                    receipts_on = True
+            if receipts_on:
+                self.db.mark_read(session.user.id, other.id)
 
         settings = self.db.get_chat_settings(session.user.id, other.id)
         disappear = int(settings.get("disappear_seconds") or 0)
         now = datetime.now(timezone.utc)
 
-        records = self.db.get_conversation(session.user.id, other.id)
+        records = self.db.get_conversation(session.user.id, other.id, limit=limit)
         visible = []
         for rec in records:
             if rec.sender_id == session.user.id and rec.deleted_for_sender:
@@ -484,6 +519,9 @@ class ChatService:
         reactions = self.db.reactions_for(ids)
         by_id = {r.id: r for r in visible}
 
+        media_ids = [r.media_id for r in visible if r.media_id]
+        media_by_id = self.db.get_media_many(media_ids) if media_ids else {}
+
         username_by_id = {
             session.user.id: session.user.username,
             other.id: other.username,
@@ -498,7 +536,7 @@ class ChatService:
             media_name = media_mime = None
             media_size = None
             if rec.media_id:
-                media = self.db.get_media(rec.media_id)
+                media = media_by_id.get(rec.media_id)
                 if media:
                     media_name = media["filename"]
                     media_mime = media["mime_type"]
@@ -637,6 +675,8 @@ class ChatService:
 
     def heartbeat(self, session: Session) -> None:
         self.db.heartbeat(session.user.id)
+        # Recipient device is online → acknowledge inbound delivery.
+        self.db.mark_all_delivered_to(session.user.id)
 
     def presence(self, session: Session, username: str) -> dict[str, Any]:
         peer = self.db.get_user_by_username(username)
@@ -666,10 +706,11 @@ class ChatService:
 
     def account_settings(self, session: Session) -> dict[str, Any]:
         row = self.db.get_presence_row(session.user.id)
+        wallpaper = (row["wallpaper"] if row and row["wallpaper"] else "default")
         return {
             "show_last_seen": bool(row["show_last_seen"]) if row else True,
             "read_receipts": bool(row["read_receipts"]) if row else True,
-            "wallpaper": (row["wallpaper"] if row and row["wallpaper"] else "default"),
+            "wallpaper": self._normalize_wallpaper(wallpaper) or "default",
         }
 
     def update_account_settings(self, session: Session, **fields: Any) -> dict[str, Any]:
@@ -678,17 +719,73 @@ class ChatService:
             mapped["show_last_seen"] = 1 if fields["show_last_seen"] else 0
         if "read_receipts" in fields:
             mapped["read_receipts"] = 1 if fields["read_receipts"] else 0
-        if "wallpaper" in fields and fields["wallpaper"] in (
-            "default",
-            "aurora",
-            "night",
-            "mint",
-            "ember",
-        ):
-            mapped["wallpaper"] = fields["wallpaper"]
+        if "wallpaper" in fields:
+            wallpaper = self._normalize_wallpaper(fields["wallpaper"])
+            if wallpaper is None:
+                raise ChatError("Invalid wallpaper.")
+            if wallpaper.startswith("custom:"):
+                media_id = int(wallpaper.split(":", 1)[1])
+                self._assert_wallpaper_media_owner(session, media_id)
+            mapped["wallpaper"] = wallpaper
         if mapped:
             self.db.update_account_settings(session.user.id, **mapped)
         return self.account_settings(session)
+
+    @staticmethod
+    def _normalize_wallpaper(value: Any) -> str | None:
+        raw = str(value or "default").strip()
+        if raw in ("default", "aurora", "night", "mint", "ember"):
+            return raw
+        if raw.startswith("custom:"):
+            try:
+                media_id = int(raw.split(":", 1)[1])
+            except (TypeError, ValueError):
+                return None
+            if media_id <= 0:
+                return None
+            return f"custom:{media_id}"
+        return None
+
+    def _assert_wallpaper_media_owner(self, session: Session, media_id: int) -> None:
+        row = self.db.get_media(media_id)
+        if row is None:
+            raise ChatError("Wallpaper image not found.")
+        if int(row["owner_id"]) != session.user.id:
+            raise ChatError("Unauthorized wallpaper image.")
+        mime = str(row["mime_type"] or "").lower()
+        if not mime.startswith("image/"):
+            raise ChatError("Wallpaper must be an image.")
+
+    def generate_ai_wallpaper(self, session: Session, prompt: str) -> dict[str, Any]:
+        """Generate a wallpaper preview via OpenAI and store it as self-owned media.
+
+        Does NOT apply the wallpaper. The client must call update_account_settings
+        after the user explicitly chooses Apply.
+        """
+        from .image_generation_service import ImageGenerationError, generate_wallpaper_image
+
+        try:
+            generated = generate_wallpaper_image(prompt, user_id=session.user.id)
+        except ImageGenerationError as exc:
+            raise ChatError(str(exc)) from None
+
+        meta = self.upload_media(
+            session,
+            filename=generated["filename"],
+            mime_type=generated["mime_type"],
+            data=generated["bytes"],
+            peer_username=None,
+            group_id=None,
+        )
+        media_id = int(meta["id"])
+        wallpaper = f"custom:{media_id}"
+        return {
+            "wallpaper": wallpaper,
+            "media_id": media_id,
+            "preview_url": f"/api/media/{media_id}",
+            "prompt": generated["prompt"],
+            "applied": False,
+        }
 
     def list_starred(self, session: Session) -> list[dict[str, Any]]:
         ids = self.db.starred_message_ids(session.user.id)
@@ -1119,18 +1216,71 @@ class ChatService:
 
     # ── groups ─────────────────────────────────────────────
     def create_group(
-        self, session: Session, name: str, member_usernames: list[str]
+        self,
+        session: Session,
+        name: str,
+        member_usernames: list[str],
+        description: str = "",
     ) -> dict[str, Any]:
-        member_ids = []
-        for uname in member_usernames:
-            u = self.db.get_user_by_username(uname)
-            if u:
-                member_ids.append(u.id)
-        if not name.strip():
+        if not (name or "").strip():
             raise ChatError("Group name required.")
-        gid = self.db.create_group(name, session.user.id, member_ids)
+        member_ids = []
+        missing: list[str] = []
+        seen: set[int] = set()
+        for uname in member_usernames or []:
+            u = self.db.get_user_by_username(str(uname or "").strip())
+            if not u:
+                if uname:
+                    missing.append(str(uname))
+                continue
+            if u.id == session.user.id or u.id in seen:
+                continue
+            seen.add(u.id)
+            member_ids.append(u.id)
+        if missing:
+            raise ChatError(f"Unknown member(s): {', '.join(missing[:5])}")
+        if not member_ids:
+            raise ChatError("Select at least one member.")
+        gid = self.db.create_group(
+            name.strip(), session.user.id, member_ids, description=description or ""
+        )
         groups = self.db.list_groups_for_user(session.user.id)
         return next(g for g in groups if g["id"] == gid)
+
+    def set_group_avatar(
+        self, session: Session, group_id: int, avatar_media_id: int
+    ) -> dict[str, Any]:
+        if not self.db.is_group_member(group_id, session.user.id):
+            raise ChatError("Not a group member.")
+        group = self.db.get_group(group_id)
+        if group is None:
+            raise ChatError("Group not found.")
+        # Owner/admin can set the photo
+        role = next(
+            (m.get("role") for m in group.get("members") or [] if int(m["id"]) == session.user.id),
+            "member",
+        )
+        if int(group["owner_id"]) != session.user.id and role != "admin":
+            raise ChatError("Only group admins can set the group photo.")
+
+        media = self.db.get_media(int(avatar_media_id))
+        if media is None:
+            raise ChatError("Media not found.")
+        if int(media["owner_id"]) != session.user.id:
+            raise ChatError("You can only use your own uploaded media.")
+        mime = str(media.get("mime_type") or "")
+        if not mime.startswith("image/"):
+            raise ChatError("Group photo must be an image.")
+
+        # Ensure media is readable by all current group members.
+        meta = json.loads(media["ciphertext_meta"] or "{}")
+        if meta.get("mode") != "group" or int(meta.get("group_id") or 0) != int(group_id):
+            raise ChatError("Upload the photo to this group first.")
+
+        self.db.set_group_avatar(group_id, int(avatar_media_id))
+        updated = self.db.get_group(group_id)
+        assert updated is not None
+        return updated
 
     def send_group_message(
         self,

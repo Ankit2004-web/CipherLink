@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/shared/api/client";
 import { useTheme } from "@/app/providers/ThemeProvider.jsx";
+import AiThemeStudio from "@/features/chat/components/AiThemeStudio.jsx";
+import WallpaperStudio from "@/features/chat/components/WallpaperStudio.jsx";
+import { wallpaperLabel } from "@/shared/wallpaper/wallpaperUtils.js";
 
 const WALLPAPERS = [
   { id: "default", label: "Default" },
@@ -129,6 +132,110 @@ function NavIcon({ id }) {
   );
 }
 
+const HERO_BY_CATEGORY = {
+  general: {
+    eyebrow: "Make it yours",
+    line1: "A better chat",
+    line2: "experience, your way.",
+    lede: "Customize how CipherLink looks and feels.",
+    quoteTop: ["Small settings", "Big conversations ♡"],
+    quoteBottom: ["Same Conversations", "Brighter Days ♡"],
+    art: "toggles",
+  },
+  privacy: {
+    eyebrow: "Stay private",
+    line1: "Your space,",
+    line2: "your rules.",
+    lede: "Control who sees what across CipherLink.",
+    quoteTop: ["Quiet by default", "Opened only by you ♡"],
+    quoteBottom: ["Private chats", "Peace of mind ♡"],
+    art: "lock",
+  },
+  chats: {
+    eyebrow: "Chat your way",
+    line1: "Conversations,",
+    line2: "beautifully yours.",
+    lede: "Tune how messages feel, look, and flow.",
+    quoteTop: ["Soft bubbles", "Bright replies ♡"],
+    quoteBottom: ["Same friends", "Better vibes ♡"],
+    art: "chats",
+  },
+  notifications: {
+    eyebrow: "Stay in the loop",
+    line1: "Alerts that",
+    line2: "respect your focus.",
+    lede: "Choose what pings and what stays quiet.",
+    quoteTop: ["Gentle nudges", "Never noisy ♡"],
+    quoteBottom: ["Ring soft", "Reply fast ♡"],
+    art: "bell",
+  },
+  storage: {
+    eyebrow: "Light & fast",
+    line1: "Keep CipherLink",
+    line2: "lean and ready.",
+    lede: "Manage storage, downloads, and data use.",
+    quoteTop: ["Less clutter", "More room ♡"],
+    quoteBottom: ["Smart sync", "Smooth chats ♡"],
+    art: "storage",
+  },
+  help: {
+    eyebrow: "We've got you",
+    line1: "Answers when",
+    line2: "you need them.",
+    lede: "Guides, support, and CipherLink basics.",
+    quoteTop: ["Quick tips", "Clear answers ♡"],
+    quoteBottom: ["Ask anything", "We're here ♡"],
+    art: "help",
+  },
+};
+
+function SettingsHero({ category = "general" }) {
+  const copy = HERO_BY_CATEGORY[category] || HERO_BY_CATEGORY.general;
+  return (
+    <div className={`cl-set-hero art-${copy.art}`} aria-hidden="true">
+      <p className="cl-set-hero-quote top">
+        {copy.quoteTop[0]}
+        <br />
+        {copy.quoteTop[1]}
+      </p>
+      <div className="cl-set-hero-copy">
+        <p className="cl-set-hero-eyebrow">{copy.eyebrow}</p>
+        <h3>
+          <span className="line1">{copy.line1}</span>
+          <span className="line2">{copy.line2}</span>
+        </h3>
+        <p className="cl-set-hero-lede">{copy.lede}</p>
+      </div>
+
+      <div className="cl-set-hero-art">
+        <span className="cl-set-hero-orb o1" />
+        <span className="cl-set-hero-orb o2" />
+        <span className="cl-set-hero-sparkle" />
+        <div className="cl-set-hero-panel">
+          {copy.art === "toggles" ? (
+            <>
+              <span className="bar b1" />
+              <span className="bar b2" />
+              <span className="toggle on" />
+              <span className="toggle" />
+              <span className="knob" />
+            </>
+          ) : (
+            <span className={`cl-set-hero-symbol ${copy.art}`} />
+          )}
+        </div>
+        <span className="cl-set-hero-cursor" />
+      </div>
+
+      <p className="cl-set-hero-quote bottom">
+        {copy.quoteBottom[0]}
+        <br />
+        {copy.quoteBottom[1]}
+      </p>
+    </div>
+  );
+}
+
 function Chevron() {
   return (
     <svg className="cl-set-chevron" viewBox="0 0 24 24" aria-hidden="true">
@@ -213,7 +320,7 @@ function LogoutDialog({ busy, onCancel, onConfirm }) {
   );
 }
 
-export default function SettingsPanel({ onClose, onSaved, onLogout, initialView = "general" }) {
+export default function SettingsPanel({ onClose, onSaved, onLogout, initialView = "general", previewOnly = false, onViewChange }) {
   const { preference, setPreference, resolved } = useTheme();
   const [settings, setSettings] = useState(null);
   const [prefs, setPrefs] = useState(loadPrefs);
@@ -224,25 +331,45 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [query, setQuery] = useState("");
+  const contentRef = useRef(null);
+  const onViewChangeRef = useRef(onViewChange);
+  onViewChangeRef.current = onViewChange;
 
   useEffect(() => {
     setView(mapInitialView(initialView));
-    if (initialView && initialView !== "home" && initialView !== "general") {
-      setMobileDetail(true);
-    }
+    // Open the detail pane whenever Settings is shown so content is never hidden
+    // behind the mobile list-only state.
+    setMobileDetail(true);
   }, [initialView]);
 
   useEffect(() => {
+    onViewChangeRef.current?.(view);
+  }, [view]);
+
+  useEffect(() => {
+    if (previewOnly) {
+      setSettings({ wallpaper: "default", show_last_seen: true, read_receipts: true });
+      return;
+    }
     api.settings()
       .then((d) => setSettings(d.settings))
-      .catch((e) => setError(e.message));
-  }, []);
+      .catch((e) => {
+        setError(e.message);
+      });
+  }, [previewOnly]);
 
   useEffect(() => {
     if (!toast) return undefined;
     const t = setTimeout(() => setToast(""), 2400);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // Keep the content pane pinned to the top when switching sections.
+  // Otherwise a tall General scroll position can leave shorter pages looking blank.
+  useEffect(() => {
+    const el = contentRef.current;
+    if (el) el.scrollTop = 0;
+  }, [view]);
 
   const category = useMemo(() => {
     if (view.startsWith("privacy")) return "privacy";
@@ -261,6 +388,11 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
   }, [query]);
 
   async function saveServer(patch) {
+    if (previewOnly) {
+      setSettings((prev) => ({ ...(prev || {}), ...patch }));
+      setToast("Preview only — settings are mocked.");
+      return;
+    }
     try {
       const d = await api.updateSettings(patch);
       setSettings(d.settings);
@@ -273,7 +405,7 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
   function patchPrefs(partial) {
     setPrefs((prev) => {
       const next = { ...prev, ...partial };
-      savePrefs(next);
+      if (!previewOnly) savePrefs(next);
       return next;
     });
   }
@@ -281,6 +413,8 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
   function selectCategory(id) {
     setView(id);
     setMobileDetail(true);
+    const el = contentRef.current;
+    if (el) el.scrollTop = 0;
   }
 
   function back() {
@@ -289,7 +423,9 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
       setView(parent === "general" ? "general" : parent);
       return;
     }
-    if (mobileDetail) {
+    const isMobileLayout =
+      typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches;
+    if (isMobileLayout && mobileDetail) {
       setMobileDetail(false);
       return;
     }
@@ -307,8 +443,14 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
   }
 
   const themeLabel =
-    preference === "system" ? `System (${resolved === "dark" ? "Dark" : "Light"})` : preference === "dark" ? "Dark" : "Light";
-  const wallpaperLabel = WALLPAPERS.find((w) => w.id === (settings?.wallpaper || "default"))?.label || "Default";
+    preference === "ai"
+      ? "Infinite Palette"
+      : preference === "system"
+        ? `System (${resolved === "dark" ? "Dark" : "Light"})`
+        : preference === "dark"
+          ? "Dark"
+          : "Light";
+  const wallpaperLabelText = wallpaperLabel(settings?.wallpaper || "default");
   const defaultScreenLabel =
     prefs.defaultChatScreen === "calls" ? "Calls" : prefs.defaultChatScreen === "status" ? "Status" : "Chats";
   const photoLabel =
@@ -329,10 +471,47 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
             <p>Choose theme and visual style</p>
           </header>
           <div className="cl-set-card">
-            <RadioRow title="Dark" selected={preference === "dark"} onSelect={() => setPreference("dark")} />
-            <RadioRow title="Light" selected={preference === "light"} onSelect={() => setPreference("light")} />
-            <RadioRow title="System default" selected={preference === "system"} onSelect={() => setPreference("system")} />
+            <RadioRow
+              title="Dark"
+              selected={preference === "dark"}
+              onSelect={() => {
+                if (previewOnly) {
+                  setToast("Preview only — use Light/Dark above the live preview.");
+                  return;
+                }
+                setPreference("dark");
+              }}
+            />
+            <RadioRow
+              title="Light"
+              selected={preference === "light"}
+              onSelect={() => {
+                if (previewOnly) {
+                  setToast("Preview only — use Light/Dark above the live preview.");
+                  return;
+                }
+                setPreference("light");
+              }}
+            />
+            <RadioRow
+              title="System default"
+              selected={preference === "system"}
+              onSelect={() => {
+                if (previewOnly) {
+                  setToast("Preview only — use Light/Dark above the live preview.");
+                  return;
+                }
+                setPreference("system");
+              }}
+            />
           </div>
+          {previewOnly ? (
+            <div className="cl-set-card">
+              <SettingRow title="Infinite Palette" subtitle="Edit colors in the studio beside this preview" staticRow />
+            </div>
+          ) : (
+            <AiThemeStudio />
+          )}
         </>
       );
     }
@@ -439,20 +618,16 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
         <>
           <header className="cl-set-content-head">
             <h2>Chat wallpaper</h2>
-            <p>Choose your default chat wallpaper</p>
+            <p>Choose a preset, generate with AI, or pick from your gallery</p>
           </header>
-          <div className="cl-wallpaper-pick cl-set-wallpaper">
-            {WALLPAPERS.map((w) => (
-              <button
-                key={w.id}
-                type="button"
-                className={`wp ${w.id}${settings.wallpaper === w.id ? " active" : ""}`}
-                onClick={() => saveServer({ wallpaper: w.id })}
-              >
-                {w.label}
-              </button>
-            ))}
-          </div>
+          <WallpaperStudio
+            previewOnly={previewOnly}
+            wallpaper={settings.wallpaper || "default"}
+            onApply={async (value) => {
+              await saveServer({ wallpaper: value });
+            }}
+            onToast={setToast}
+          />
         </>
       );
     }
@@ -570,6 +745,7 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
             <h2>{meta.title}</h2>
             <p>{meta.subtitle}</p>
           </header>
+          <SettingsHero category="general" />
           <div className="cl-set-card">
             <SettingRow
               icon={
@@ -635,6 +811,7 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
             <h2>{meta.title}</h2>
             <p>{meta.subtitle}</p>
           </header>
+          <SettingsHero category="privacy" />
           <div className="cl-set-card">
             <SettingRow
               title="Last seen & online"
@@ -677,6 +854,7 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
             <h2>{meta.title}</h2>
             <p>{meta.subtitle}</p>
           </header>
+          <SettingsHero category="chats" />
           <div className="cl-set-card">
             <SettingRow
               title="Enter to send"
@@ -693,7 +871,7 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
             <SettingRow
               title="Chat wallpaper"
               subtitle="Choose your default chat wallpaper"
-              value={wallpaperLabel}
+              value={wallpaperLabelText}
               onClick={() => setView("chats-wallpaper")}
             />
             <SettingRow
@@ -725,6 +903,7 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
             <h2>{meta.title}</h2>
             <p>{meta.subtitle}</p>
           </header>
+          <SettingsHero category="notifications" />
           <div className="cl-set-card">
             <SettingRow
               title="Message notifications"
@@ -779,6 +958,7 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
             <h2>{meta.title}</h2>
             <p>{meta.subtitle}</p>
           </header>
+          <SettingsHero category="storage" />
           <div className="cl-set-card">
             <SettingRow
               title="Storage usage"
@@ -807,33 +987,42 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
       );
     }
 
+    if (category === "help") {
+      return (
+        <>
+          <header className="cl-set-content-head">
+            <h2>{meta.title}</h2>
+            <p>{meta.subtitle}</p>
+          </header>
+          <SettingsHero category="help" />
+          <div className="cl-set-card">
+            <SettingRow
+              title="Help centre"
+              subtitle="Get help with CipherLink"
+              onClick={() => setToast("Tip: chats use AES-256-GCM + RSA-OAEP encryption")}
+            />
+            <SettingRow
+              title="Contact us"
+              subtitle="Contact the CipherLink team"
+              onClick={() => setToast("Contact your CipherLink administrator")}
+            />
+            <SettingRow
+              title="Privacy policy"
+              subtitle="Read our privacy policy"
+              onClick={() =>
+                setToast("Messages are stored as ciphertext — only you and the recipient unlock them")
+              }
+            />
+            <SettingRow title="App version" subtitle="CipherLink v1.0.0" staticRow />
+          </div>
+        </>
+      );
+    }
+
     return (
-      <>
-        <header className="cl-set-content-head">
-          <h2>{meta.title}</h2>
-          <p>{meta.subtitle}</p>
-        </header>
-        <div className="cl-set-card">
-          <SettingRow
-            title="Help centre"
-            subtitle="Get help with CipherLink"
-            onClick={() => setToast("Tip: chats use AES-256-GCM + RSA-OAEP encryption")}
-          />
-          <SettingRow
-            title="Contact us"
-            subtitle="Contact the CipherLink team"
-            onClick={() => setToast("Contact your CipherLink administrator")}
-          />
-          <SettingRow
-            title="Privacy policy"
-            subtitle="Read our privacy policy"
-            onClick={() =>
-              setToast("Messages are stored as ciphertext — only you and the recipient unlock them")
-            }
-          />
-          <SettingRow title="App version" subtitle="CipherLink v1.0.0" staticRow />
-        </div>
-      </>
+      <p className="cl-set-loading" role="status">
+        Unknown settings section.
+      </p>
     );
   }
 
@@ -908,7 +1097,9 @@ export default function SettingsPanel({ onClose, onSaved, onLogout, initialView 
         ) : null}
         {toast ? <div className="cl-set-toast">{toast}</div> : null}
 
-        <div className="cl-set-content">{renderContent()}</div>
+        <div className="cl-set-content" ref={contentRef}>
+          {renderContent()}
+        </div>
       </div>
 
       {logoutOpen ? (

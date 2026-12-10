@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/shared/api/client";
+import { chatPathWithContact, registerPathWithContact } from "@/shared/lib/contactLink";
+import { usePreviewSandbox } from "@/features/chat/components/ai-theme/preview/PreviewSandbox.jsx";
 import SecurityHero from "@/features/auth/components/SecurityHero.jsx";
 import LoginCard from "@/features/auth/components/LoginCard.jsx";
 import SecurityFooter from "@/shared/components/brand/SecurityFooter.jsx";
@@ -10,7 +12,10 @@ import "@/shared/styles/auth.css";
 const REMEMBER_KEY = "cipherlink-remember-username";
 
 export default function LoginPage({ onAuth }) {
+  const preview = usePreviewSandbox();
   const navigate = useNavigate();
+  const location = useLocation();
+  const afterAuthPath = chatPathWithContact(location.search);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
@@ -18,13 +23,18 @@ export default function LoginPage({ onAuth }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (preview?.enabled) {
+      setUsername("alice");
+      setPassword("••••••••");
+      return;
+    }
     try {
       const saved = localStorage.getItem(REMEMBER_KEY);
       if (saved) setUsername(saved);
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [preview?.enabled]);
 
   function validate() {
     const next = {};
@@ -39,6 +49,10 @@ export default function LoginPage({ onAuth }) {
     e.preventDefault();
     setFormError("");
     if (!validate()) return;
+    if (preview?.enabled) {
+      setFormError("Preview only — sign-in is mocked.");
+      return;
+    }
 
     setBusy(true);
     try {
@@ -49,7 +63,7 @@ export default function LoginPage({ onAuth }) {
         /* ignore */
       }
       onAuth({ username: data.username });
-      navigate("/chat");
+      navigate(afterAuthPath);
     } catch {
       setFormError("Invalid username or password.");
     } finally {
@@ -62,9 +76,16 @@ export default function LoginPage({ onAuth }) {
       <div className="login-bg" aria-hidden="true">
         <div className="bg-glow purple" />
         <div className="bg-glow blue" />
+        <div className="bg-glow pink" />
         <div className="bg-circuit" />
         <div className="bg-particles" />
+        <div className="bg-dots" />
         <div className="bg-watermark" />
+        <svg className="login-waves" viewBox="0 0 1440 280" preserveAspectRatio="none">
+          <path className="login-wave login-wave-a" d="M0 180 C 180 120, 320 240, 520 170 C 740 90, 900 230, 1120 150 C 1260 100, 1360 160, 1440 130 L 1440 280 L 0 280 Z" />
+          <path className="login-wave login-wave-b" d="M0 210 C 220 150, 380 250, 560 190 C 760 120, 940 240, 1160 180 C 1280 150, 1380 190, 1440 170 L 1440 280 L 0 280 Z" />
+          <path className="login-wave login-wave-c" d="M0 230 C 160 200, 340 260, 540 220 C 760 170, 980 250, 1200 210 C 1320 190, 1400 210, 1440 200 L 1440 280 L 0 280 Z" />
+        </svg>
       </div>
 
       <header className="login-topbar">
@@ -98,10 +119,14 @@ export default function LoginPage({ onAuth }) {
               }
             }}
             onSubmit={handleSubmit}
-            onCreateAccount={() => navigate("/register")}
+            onCreateAccount={() => navigate(registerPathWithContact(location.search))}
             onGoogleSuccess={(data) => {
+              if (preview?.enabled) {
+                setFormError("Preview only — sign-in is mocked.");
+                return;
+              }
               onAuth({ username: data.username });
-              navigate("/chat");
+              navigate(afterAuthPath);
             }}
             onGoogleError={(message) => setFormError(message)}
           />

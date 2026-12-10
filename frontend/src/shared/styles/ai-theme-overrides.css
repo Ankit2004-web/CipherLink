@@ -1,0 +1,815 @@
+/* Component-level Infinite Palette overrides — applied when data-ai-theme is on,
+   and scoped inside isolated studio previews. */
+
+[data-ai-theme="on"] .login-page,
+.cl-ai-app-preview[data-preview-page="login"] .login-page,
+.cl-ai-app-preview[data-preview-page="forgot"] .login-page {
+  background: var(--cl-t-login-pageBg, var(--page-bg));
+}
+[data-ai-theme="on"] .login-page .bg-glow.purple,
+.cl-ai-app-preview .login-page .bg-glow.purple {
+  background: var(--cl-t-login-glow, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-login-card,
+.cl-ai-app-preview .cl-login-card {
+  background: var(--cl-t-login-card, var(--cl-pane, #fff));
+}
+[data-ai-theme="on"] .login-page .brand-cipher,
+.cl-ai-app-preview .login-page .brand-cipher {
+  color: var(--cl-t-login-logoText, var(--cl-t-login-brand, var(--cl-text)));
+}
+[data-ai-theme="on"] .cl-login-head h2,
+.cl-ai-app-preview .cl-login-head h2 {
+  color: var(--cl-t-login-heading, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-login-head p,
+.cl-ai-app-preview .cl-login-head p {
+  color: var(--cl-t-login-cardCopy, var(--cl-text-2));
+}
+[data-ai-theme="on"] .cl-btn.primary,
+.cl-ai-app-preview .cl-btn.primary {
+  background: var(--cl-t-login-signIn, var(--cl-primary));
+  border-color: var(--cl-t-login-signIn, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-btn.secondary,
+.cl-ai-app-preview .cl-btn.secondary {
+  background: var(--cl-t-login-create, var(--cl-secondary-btn-bg, transparent));
+  color: var(--cl-t-login-heading, var(--cl-text));
+}
+[data-ai-theme="on"] .btn.google,
+.cl-ai-app-preview .btn.google {
+  background: var(--cl-t-login-google, var(--cl-pane));
+  color: var(--cl-t-login-heading, var(--cl-text));
+}
+[data-ai-theme="on"] .security-footer,
+.cl-ai-app-preview .security-footer {
+  color: var(--cl-t-login-footer, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-login-icon,
+.cl-ai-app-preview .cl-login-icon {
+  color: var(--cl-t-login-badge, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-field input,
+.cl-ai-app-preview .cl-field input {
+  background: var(--cl-t-login-inputBg, var(--cl-pane));
+  border-color: var(--cl-t-login-inputBorder, var(--cl-input-border));
+  color: var(--cl-t-login-inputText, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-field:has(#username) input,
+.cl-ai-app-preview .cl-field:has(#username) input {
+  background: var(--cl-t-login-username, var(--cl-t-login-inputBg, var(--cl-pane)));
+}
+[data-ai-theme="on"] .cl-field:has(#password) input,
+.cl-ai-app-preview .cl-field:has(#password) input {
+  background: var(--cl-t-login-password, var(--cl-t-login-inputBg, var(--cl-pane)));
+}
+[data-ai-theme="on"] a.forgot,
+[data-ai-theme="on"] .cl-forgot,
+[data-ai-theme="on"] .cl-field-forgot,
+.cl-ai-app-preview .cl-forgot,
+.cl-ai-app-preview .cl-field-forgot,
+.cl-ai-app-preview a[href="/forgot-password"] {
+  color: var(--cl-t-login-link, var(--cl-primary));
+}
+
+[data-ai-theme="on"] .auth-page,
+[data-ai-theme="on"] .register-page,
+.cl-ai-app-preview[data-preview-page="register"] .auth-page,
+.cl-ai-app-preview[data-preview-page="register"] .register-page {
+  background: var(--cl-t-register-pageBg, var(--page-bg));
+}
+[data-ai-theme="on"] .auth-card,
+[data-ai-theme="on"] .cl-reg-card,
+.cl-ai-app-preview .auth-card,
+.cl-ai-app-preview .cl-reg-card {
+  background: var(--cl-t-register-card, var(--surface));
+}
+[data-ai-theme="on"] .btn.primary,
+[data-ai-theme="on"] .cl-reg-submit,
+.cl-ai-app-preview .btn.primary,
+.cl-ai-app-preview .cl-reg-submit {
+  background: var(--cl-t-register-submit, var(--primary));
+}
+[data-ai-theme="on"] .switch a,
+[data-ai-theme="on"] .cl-reg-switch a,
+.cl-ai-app-preview .switch a,
+.cl-ai-app-preview .cl-reg-switch a {
+  color: var(--cl-t-register-link, var(--primary));
+}
+
+[data-ai-theme="on"] .cl-rail,
+.cl-ai-app-preview .cl-rail {
+  background: var(--cl-t-nav-rail, var(--cl-rail));
+}
+[data-ai-theme="on"] .cl-rail button,
+.cl-ai-app-preview .cl-rail button {
+  color: var(--cl-t-nav-icon, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-rail button.active,
+.cl-ai-app-preview .cl-rail button.active {
+  color: var(--cl-t-nav-iconActive, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-rail button[aria-label="Settings"],
+.cl-ai-app-preview .cl-rail button[aria-label="Settings"] {
+  color: var(--cl-t-nav-settings, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-rail-badge,
+.cl-ai-app-preview .cl-rail-badge {
+  background: var(--cl-t-nav-badge, var(--cl-badge));
+}
+[data-ai-theme="on"] .cl-pane,
+.cl-ai-app-preview .cl-pane {
+  background: var(--cl-t-chat-pane, var(--cl-pane));
+}
+[data-ai-theme="on"] .cl-search,
+.cl-ai-app-preview .cl-search {
+  background: var(--cl-t-chat-search, var(--cl-composer-bg));
+}
+[data-ai-theme="on"] .cl-search input,
+.cl-ai-app-preview .cl-search input {
+  color: var(--cl-t-chat-searchText, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-contact-copy,
+[data-ai-theme="on"] .cl-contact-name,
+[data-ai-theme="on"] .cl-pane-title,
+.cl-ai-app-preview .cl-contact-copy,
+.cl-ai-app-preview .cl-contact-name,
+.cl-ai-app-preview .cl-pane-title {
+  color: var(--cl-t-chat-paneText, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-msg.theirs .cl-msg-meta,
+.cl-ai-app-preview .cl-msg.theirs .cl-msg-meta {
+  color: var(--cl-t-chat-timeIn, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-msg.mine .cl-msg-meta,
+.cl-ai-app-preview .cl-msg.mine .cl-msg-meta {
+  color: var(--cl-t-chat-timeOut, var(--cl-on-bubble-mine-meta));
+}
+[data-ai-theme="on"] .cl-contact.active,
+.cl-ai-app-preview .cl-contact.active,
+.cl-ai-app-preview .cl-preview-contact.active {
+  background: var(--cl-t-chat-itemActive, var(--cl-selected));
+}
+[data-ai-theme="on"] .cl-thread-header,
+.cl-ai-app-preview .cl-thread-header {
+  background: var(--cl-t-chat-header, var(--cl-pane));
+}
+[data-ai-theme="on"] .cl-conversation-wallpaper,
+.cl-ai-app-preview .cl-conversation-wallpaper {
+  background-color: var(--cl-t-chat-wallpaper, var(--cl-thread-bg));
+}
+[data-ai-theme="on"] .cl-msg.theirs,
+.cl-ai-app-preview .cl-msg.theirs {
+  background: var(--cl-t-chat-bubbleIn, var(--cl-bubble-theirs));
+  color: var(--cl-t-chat-bubbleInText, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-msg.mine,
+.cl-ai-app-preview .cl-msg.mine {
+  background: var(--cl-t-chat-bubbleOut, var(--cl-bubble-mine));
+  color: var(--cl-t-chat-bubbleOutText, var(--cl-on-bubble-mine));
+}
+[data-ai-theme="on"] .cl-composer,
+.cl-ai-app-preview .cl-composer {
+  background: var(--cl-t-chat-composer, var(--cl-composer-bg));
+}
+[data-ai-theme="on"] .cl-composer-ico.send,
+.cl-ai-app-preview .cl-composer-ico.send,
+.cl-ai-app-preview .cl-preview-send {
+  background: var(--cl-t-chat-send, var(--cl-primary));
+  color: #fff;
+}
+[data-ai-theme="on"] .cl-composer-ico,
+.cl-ai-app-preview .cl-composer-ico {
+  color: var(--cl-t-chat-attach, var(--cl-icon));
+}
+
+[data-ai-theme="on"] .cl-wa-calls,
+.cl-ai-app-preview .cl-wa-calls {
+  background: var(--cl-t-calls-bg, transparent);
+}
+[data-ai-theme="on"] .cl-wa-calls .cl-wa-row,
+.cl-ai-app-preview .cl-wa-calls .cl-wa-row {
+  background: var(--cl-t-calls-row, transparent);
+}
+[data-ai-theme="on"] .cl-wa-status,
+.cl-ai-app-preview .cl-wa-status {
+  background: var(--cl-t-status-bg, transparent);
+}
+[data-ai-theme="on"] .cl-wa-status .cl-wa-row,
+.cl-ai-app-preview .cl-wa-status .cl-wa-row {
+  background: var(--cl-t-status-item, transparent);
+}
+[data-ai-theme="on"] .cl-wa-pane-top h2,
+.cl-ai-app-preview .cl-wa-pane-top h2 {
+  color: var(--cl-t-calls-header, var(--cl-t-status-header, var(--cl-text)));
+}
+[data-ai-theme="on"] .cl-wa-call-arrow.in,
+.cl-ai-app-preview .cl-wa-call-arrow.in {
+  color: var(--cl-t-calls-incoming, var(--cl-online));
+}
+[data-ai-theme="on"] .cl-wa-call-arrow.out,
+.cl-ai-app-preview .cl-wa-call-arrow.out {
+  color: var(--cl-t-calls-outgoing, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-wa-create-call-ico,
+.cl-ai-app-preview .cl-wa-create-call-ico {
+  color: var(--cl-t-calls-icon, var(--cl-online));
+}
+[data-ai-theme="on"] .cl-wa-row strong.missed,
+.cl-ai-app-preview .cl-wa-row strong.missed {
+  color: var(--cl-t-calls-missed, var(--cl-danger));
+}
+[data-ai-theme="on"] .cl-wa-redial,
+.cl-ai-app-preview .cl-wa-redial {
+  color: var(--cl-t-calls-action, var(--cl-online));
+}
+[data-ai-theme="on"] .cl-wa-status-plus,
+.cl-ai-app-preview .cl-wa-status-plus {
+  background: var(--cl-t-status-plus, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-wa-status-avatar-wrap.unread,
+.cl-ai-app-preview .cl-wa-status-avatar-wrap.unread {
+  box-shadow: 0 0 0 2px var(--cl-t-status-ring, var(--cl-online));
+}
+
+[data-ai-theme="on"] .cl-settings,
+[data-ai-theme="on"] .cl-set-shell,
+.cl-ai-app-preview .cl-settings,
+.cl-ai-app-preview .cl-set-shell {
+  background: var(--cl-t-settings-bg, transparent);
+}
+[data-ai-theme="on"] .cl-set-nav,
+.cl-ai-app-preview .cl-set-nav {
+  background: var(--cl-t-settings-nav, var(--cl-pane));
+}
+[data-ai-theme="on"] .cl-set-nav-item,
+.cl-ai-app-preview .cl-set-nav-item {
+  color: var(--cl-t-settings-item, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-set-nav-item svg,
+.cl-ai-app-preview .cl-set-nav-item svg {
+  color: var(--cl-t-settings-icon, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-set-nav-item.active,
+.cl-ai-app-preview .cl-set-nav-item.active {
+  color: var(--cl-t-settings-navActive, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-set-card,
+.cl-ai-app-preview .cl-set-card {
+  background: var(--cl-t-settings-card, var(--cl-pane));
+}
+[data-ai-theme="on"] .cl-set-logout,
+.cl-ai-app-preview .cl-set-logout {
+  color: var(--cl-t-settings-logout, var(--cl-danger));
+}
+[data-ai-theme="on"] .cl-set-toggle-ui,
+.cl-ai-app-preview .cl-set-toggle-ui,
+[data-ai-theme="on"] .toggle,
+.cl-ai-app-preview .toggle {
+  background: var(--cl-t-settings-toggleOff, var(--cl-border));
+}
+[data-ai-theme="on"] .cl-set-toggle input:checked + .cl-set-toggle-ui,
+.cl-ai-app-preview .cl-set-toggle input:checked + .cl-set-toggle-ui,
+[data-ai-theme="on"] .toggle.on,
+.cl-ai-app-preview .toggle.on {
+  background: var(--cl-t-settings-toggle, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-set-main-bar h2,
+.cl-ai-app-preview .cl-set-main-bar h2,
+[data-ai-theme="on"] .cl-set-content-head h2,
+.cl-ai-app-preview .cl-set-content-head h2 {
+  color: var(--cl-t-settings-header, var(--cl-text));
+}
+
+[data-ai-theme="on"] .technique-page,
+.cl-ai-app-preview[data-preview-page="learn"] .technique-page {
+  background: var(--cl-t-learn-pageBg, var(--page-bg));
+}
+[data-ai-theme="on"] .technique-card,
+.cl-ai-app-preview .technique-card {
+  background: var(--cl-t-learn-card, var(--surface));
+}
+[data-ai-theme="on"] .technique-card h1,
+.cl-ai-app-preview .technique-card h1 {
+  color: var(--cl-t-learn-heading, var(--ink));
+}
+[data-ai-theme="on"] .technique-back,
+.cl-ai-app-preview .technique-back {
+  color: var(--cl-t-learn-link, var(--primary));
+}
+
+[data-ai-theme="on"] .btn.signin,
+.cl-ai-app-preview .btn.signin {
+  background: var(--cl-t-forgot-signin, var(--cl-primary));
+}
+[data-ai-theme="on"] .btn.microsoft,
+.cl-ai-app-preview .btn.microsoft {
+  background: var(--cl-t-forgot-create, var(--color-secondary));
+}
+
+.cl-ai-hotspot {
+  position: relative;
+  display: contents;
+}
+.cl-ai-hotspot-box {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.cl-ai-hotspot-box.is-selected,
+.cl-ai-hotspot-inline.is-selected {
+  outline: 2px solid rgba(255, 255, 255, 0.86);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.cl-ai-hotspot-tip {
+  position: absolute;
+  top: -1.35rem;
+  left: 0;
+  z-index: 5;
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  background: #111827;
+  color: #f8fafc;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.cl-ai-app-preview.is-selecting {
+  cursor: crosshair;
+}
+
+.cl-ai-token-selected {
+  outline: 2px solid rgba(255, 255, 255, 0.88) !important;
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.cl-ai-preview-viewport {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--cl-bg, #0b0812);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.cl-ai-preview-iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  border: 0;
+  background: var(--cl-bg, #0b0812);
+  pointer-events: auto;
+}
+
+/* Iframe document behaves like a real browser window. Production pages keep their own 100dvh layout. */
+html:has(#cl-ai-preview-root),
+html:has(#cl-ai-preview-root) body,
+#cl-ai-preview-root {
+  height: 100%;
+  overflow: hidden;
+}
+
+.cl-ai-app-preview {
+  position: relative;
+  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--cl-bg);
+  color: var(--cl-text);
+}
+
+/* Device viewport only — do not restyle production layout. */
+.cl-ai-app-preview .cl-chat,
+.cl-ai-app-preview .login-page,
+.cl-ai-app-preview .auth-page,
+.cl-ai-app-preview .register-page,
+.cl-ai-app-preview .technique-page {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.cl-ai-app-preview.is-selecting {
+  cursor: crosshair;
+}
+
+.cl-ai-preview-tip {
+  position: absolute;
+  z-index: 8;
+}
+
+[data-ai-theme="on"] .login-page .bg-glow.blue,
+.cl-ai-app-preview .login-page .bg-glow.blue {
+  background: var(--cl-t-login-glowBlue, var(--color-secondary, var(--cl-primary)));
+}
+[data-ai-theme="on"] .hero-preview,
+.cl-ai-app-preview .hero-preview {
+  background: var(--cl-t-login-preview, var(--cl-pane));
+}
+[data-ai-theme="on"] .hero-preview-bar,
+.cl-ai-app-preview .hero-preview-bar {
+  background: var(--cl-t-login-previewBar, var(--cl-pane));
+}
+[data-ai-theme="on"] .hero-title,
+.cl-ai-app-preview .hero-title {
+  color: var(--cl-t-login-heroTitle, var(--cl-text));
+}
+[data-ai-theme="on"] .hero-copy,
+.cl-ai-app-preview .hero-copy {
+  color: var(--cl-t-login-copy, var(--cl-text-2));
+}
+[data-ai-theme="on"] .hero-spec-btn,
+.cl-ai-app-preview .hero-spec-btn {
+  background: var(--cl-t-login-feature, var(--cl-pane));
+}
+[data-ai-theme="on"] .hero-spec-label,
+.cl-ai-app-preview .hero-spec-label {
+  color: var(--cl-t-login-featureLabel, var(--cl-muted));
+}
+[data-ai-theme="on"] .hero-spec-value,
+.cl-ai-app-preview .hero-spec-value {
+  color: var(--cl-t-login-featureValue, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-field label,
+.cl-ai-app-preview .cl-field label {
+  color: var(--cl-t-login-label, var(--cl-text-2));
+}
+[data-ai-theme="on"] .cl-input-icon,
+.cl-ai-app-preview .cl-input-icon {
+  color: var(--cl-t-login-inputIcon, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-eye-btn,
+.cl-ai-app-preview .cl-eye-btn {
+  color: var(--cl-t-login-eye, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-alert,
+[data-ai-theme="on"] .cl-field-error,
+.cl-ai-app-preview .cl-alert,
+.cl-ai-app-preview .cl-field-error {
+  color: var(--cl-t-login-error, var(--cl-danger));
+}
+[data-ai-theme="on"] .cl-field:focus-within .cl-input-wrap,
+.cl-ai-app-preview .cl-field:focus-within .cl-input-wrap {
+  border-color: var(--cl-t-login-inputFocus, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-divider,
+.cl-ai-app-preview .cl-divider {
+  color: var(--cl-t-login-divider, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-btn.primary,
+.cl-ai-app-preview .cl-btn.primary {
+  color: var(--cl-t-login-signInText, #fff);
+}
+[data-ai-theme="on"] .cl-btn.secondary,
+.cl-ai-app-preview .cl-btn.secondary {
+  color: var(--cl-t-login-createText, var(--cl-text));
+}
+[data-ai-theme="on"] .btn.google,
+.cl-ai-app-preview .btn.google {
+  color: var(--cl-t-login-googleText, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-field:has(#username) input,
+.cl-ai-app-preview .cl-field:has(#username) input {
+  color: var(--cl-t-login-usernameText, var(--cl-t-login-inputText, var(--cl-text)));
+  border-color: var(--cl-t-login-usernameBorder, var(--cl-t-login-inputBorder, var(--cl-input-border)));
+}
+[data-ai-theme="on"] .cl-field:has(#password) input,
+.cl-ai-app-preview .cl-field:has(#password) input {
+  color: var(--cl-t-login-passwordText, var(--cl-t-login-inputText, var(--cl-text)));
+  border-color: var(--cl-t-login-passwordBorder, var(--cl-t-login-inputBorder, var(--cl-input-border)));
+}
+
+[data-ai-theme="on"] .topnav,
+[data-ai-theme="on"] .cl-reg-header,
+.cl-ai-app-preview .topnav,
+.cl-ai-app-preview .cl-reg-header {
+  background: var(--cl-t-register-nav, transparent);
+}
+[data-ai-theme="on"] .topnav-brand,
+[data-ai-theme="on"] .cl-reg-brand,
+.cl-ai-app-preview .topnav-brand,
+.cl-ai-app-preview .cl-reg-brand {
+  color: var(--cl-t-register-brand, var(--primary));
+}
+[data-ai-theme="on"] .kicker,
+[data-ai-theme="on"] .cl-reg-kicker,
+.cl-ai-app-preview .kicker,
+.cl-ai-app-preview .cl-reg-kicker {
+  color: var(--cl-t-register-kicker, var(--cl-muted));
+}
+[data-ai-theme="on"] .auth-hero h1,
+[data-ai-theme="on"] .cl-reg-title,
+.cl-ai-app-preview .auth-hero h1,
+.cl-ai-app-preview .cl-reg-title {
+  color: var(--cl-t-register-title, var(--ink));
+}
+[data-ai-theme="on"] .auth-form label span,
+[data-ai-theme="on"] .register-page .cl-field label,
+.cl-ai-app-preview .auth-form label span,
+.cl-ai-app-preview .register-page .cl-field label {
+  color: var(--cl-t-register-label, var(--cl-text-2));
+}
+[data-ai-theme="on"] .auth-form input,
+[data-ai-theme="on"] .register-page .cl-field input,
+.cl-ai-app-preview .auth-form input,
+.cl-ai-app-preview .register-page .cl-field input {
+  background: var(--cl-t-register-input, var(--surface));
+}
+[data-ai-theme="on"] .auth-form .alert,
+[data-ai-theme="on"] .register-page .cl-alert,
+.cl-ai-app-preview .auth-form .alert,
+.cl-ai-app-preview .register-page .cl-alert {
+  color: var(--cl-t-register-alert, var(--cl-danger));
+}
+[data-ai-theme="on"] .cl-reg-card-head h2,
+.cl-ai-app-preview .cl-reg-card-head h2 {
+  color: var(--cl-t-register-heading, var(--ink));
+}
+
+[data-ai-theme="on"] .forgot-body,
+.cl-ai-app-preview .forgot-body {
+  color: var(--cl-t-forgot-body, var(--cl-text-2));
+}
+
+[data-ai-theme="on"] .cl-rail button[aria-label="Chat"],
+.cl-ai-app-preview .cl-rail button[aria-label="Chat"] {
+  color: var(--cl-t-nav-chat, var(--cl-t-nav-icon, var(--cl-icon)));
+}
+[data-ai-theme="on"] .cl-rail button[aria-label="Call"],
+.cl-ai-app-preview .cl-rail button[aria-label="Call"] {
+  color: var(--cl-t-nav-calls, var(--cl-t-nav-icon, var(--cl-icon)));
+}
+[data-ai-theme="on"] .cl-rail button[aria-label="Status"],
+.cl-ai-app-preview .cl-rail button[aria-label="Status"] {
+  color: var(--cl-t-nav-status, var(--cl-t-nav-icon, var(--cl-icon)));
+}
+[data-ai-theme="on"] .cl-rail button[aria-label="Media"],
+.cl-ai-app-preview .cl-rail button[aria-label="Media"] {
+  color: var(--cl-t-nav-media, var(--cl-t-nav-icon, var(--cl-icon)));
+}
+[data-ai-theme="on"] .cl-rail-avatar,
+.cl-ai-app-preview .cl-rail-avatar {
+  color: var(--cl-t-nav-profile, var(--cl-primary));
+}
+
+[data-ai-theme="on"] .cl-pane-title,
+[data-ai-theme="on"] .cl-pane-brand .brand-cipher,
+.cl-ai-app-preview .cl-pane-title,
+.cl-ai-app-preview .cl-pane-brand .brand-cipher {
+  color: var(--cl-t-chat-logo, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-filter-tabs button,
+.cl-ai-app-preview .cl-filter-tabs button {
+  color: var(--cl-t-chat-tab, var(--cl-text-2));
+}
+[data-ai-theme="on"] .cl-filter-tabs button.active,
+.cl-ai-app-preview .cl-filter-tabs button.active {
+  color: var(--cl-t-chat-tabActive, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-filter-add,
+.cl-ai-app-preview .cl-filter-add {
+  color: var(--cl-t-chat-add, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-archived-row,
+.cl-ai-app-preview .cl-archived-row {
+  color: var(--cl-t-chat-archived, var(--cl-text-2));
+}
+[data-ai-theme="on"] .cl-contact-top strong,
+.cl-ai-app-preview .cl-contact-top strong {
+  color: var(--cl-t-chat-contactName, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-contact-bottom em,
+.cl-ai-app-preview .cl-contact-bottom em {
+  color: var(--cl-t-chat-lastMessage, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-unread,
+.cl-ai-app-preview .cl-unread {
+  background: var(--cl-t-chat-unread, var(--cl-badge));
+}
+[data-ai-theme="on"] .cl-thread-name-row strong,
+.cl-ai-app-preview .cl-thread-name-row strong,
+.cl-ai-app-preview .cl-thread-identity strong {
+  color: var(--cl-t-chat-headerName, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-thread-status,
+.cl-ai-app-preview .cl-thread-status {
+  color: var(--cl-t-chat-headerStatus, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-thread-header .cl-icon-btn,
+.cl-ai-app-preview .cl-thread-header .cl-icon-btn {
+  color: var(--cl-t-chat-headerIcon, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-day-chip,
+.cl-ai-app-preview .cl-day-chip {
+  background: var(--cl-t-chat-dayChip, var(--cl-day-bg));
+}
+[data-ai-theme="on"] .cl-msg-reactions,
+.cl-ai-app-preview .cl-msg-reactions {
+  background: var(--cl-t-chat-reaction, var(--cl-elevated));
+}
+[data-ai-theme="on"] .cl-ticks,
+.cl-ai-app-preview .cl-ticks {
+  color: var(--cl-t-chat-ticks, var(--cl-on-bubble-mine-meta));
+}
+[data-ai-theme="on"] .cl-ticks.read,
+.cl-ai-app-preview .cl-ticks.read {
+  color: var(--cl-t-chat-ticksRead, var(--cl-cyan));
+}
+[data-ai-theme="on"] .cl-composer input,
+.cl-ai-app-preview .cl-composer input {
+  color: var(--cl-t-chat-composerInput, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-composer input::placeholder,
+.cl-ai-app-preview .cl-composer input::placeholder {
+  color: var(--cl-t-chat-composerPlaceholder, var(--cl-placeholder));
+}
+[data-ai-theme="on"] .cl-search input::placeholder,
+.cl-ai-app-preview .cl-search input::placeholder {
+  color: var(--cl-t-chat-searchPlaceholder, var(--cl-placeholder));
+}
+[data-ai-theme="on"] .cl-composer-ico.mic,
+.cl-ai-app-preview .cl-composer-ico.mic {
+  color: var(--cl-t-chat-mic, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-composer-ico[aria-label="Emoji and GIFs"],
+.cl-ai-app-preview .cl-composer-ico[aria-label="Emoji and GIFs"] {
+  color: var(--cl-t-chat-emoji, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-composer-ico[aria-label="Stickers"],
+.cl-ai-app-preview .cl-composer-ico[aria-label="Stickers"] {
+  color: var(--cl-t-chat-sticker, var(--cl-icon));
+}
+[data-ai-theme="on"] .hero-spec-hint,
+.cl-ai-app-preview .hero-spec-hint {
+  color: var(--cl-t-login-heroHint, var(--cl-muted));
+}
+[data-ai-theme="on"] .hero-msg.in,
+.cl-ai-app-preview .hero-msg.in {
+  background: var(--cl-t-login-previewIn, var(--cl-bubble-theirs));
+}
+[data-ai-theme="on"] .hero-msg.out,
+.cl-ai-app-preview .hero-msg.out {
+  background: var(--cl-t-login-previewOut, var(--cl-bubble-mine));
+}
+[data-ai-theme="on"] .cl-field input::placeholder,
+.cl-ai-app-preview .cl-field input::placeholder {
+  color: var(--cl-t-login-placeholder, var(--cl-placeholder));
+}
+[data-ai-theme="on"] .cl-field-error,
+.cl-ai-app-preview .cl-field-error {
+  color: var(--cl-t-login-fieldError, var(--cl-danger));
+}
+[data-ai-theme="on"] .cl-search,
+.cl-ai-app-preview .cl-search {
+  border-color: var(--cl-t-chat-searchBorder, var(--cl-border));
+}
+[data-ai-theme="on"] .cl-search svg,
+.cl-ai-app-preview .cl-search svg {
+  color: var(--cl-t-chat-searchIcon, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-pane-header .cl-icon-btn[aria-label="New chat"],
+.cl-ai-app-preview .cl-pane-header .cl-icon-btn[aria-label="New chat"] {
+  color: var(--cl-t-chat-newChat, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-pane .cl-avatar,
+.cl-ai-app-preview .cl-pane .cl-avatar {
+  background: var(--cl-t-chat-avatar, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-msg.theirs .cl-msg-text,
+.cl-ai-app-preview .cl-msg.theirs .cl-msg-text {
+  color: var(--cl-t-chat-bubbleInText, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-msg.mine .cl-msg-text,
+.cl-ai-app-preview .cl-msg.mine .cl-msg-text {
+  color: var(--cl-t-chat-bubbleOutText, var(--cl-on-bubble-mine));
+}
+[data-ai-theme="on"] .cl-wa-create-call strong,
+.cl-ai-app-preview .cl-wa-create-call strong {
+  color: var(--cl-t-calls-title, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-wa-create-call small,
+.cl-ai-app-preview .cl-wa-create-call small {
+  color: var(--cl-t-calls-desc, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-wa-calls .cl-wa-pane-actions .cl-icon-btn,
+.cl-ai-app-preview .cl-wa-calls .cl-wa-pane-actions .cl-icon-btn {
+  color: var(--cl-t-calls-headerIcon, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-wa-calls .cl-wa-row-sub,
+.cl-ai-app-preview .cl-wa-calls .cl-wa-row-sub {
+  color: var(--cl-t-calls-time, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-wa-status .cl-wa-section,
+.cl-ai-app-preview .cl-wa-status .cl-wa-section {
+  color: var(--cl-t-status-section, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-wa-fab,
+.cl-ai-app-preview .cl-wa-fab {
+  background: var(--cl-t-status-fab, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-wa-status-avatar-wrap.mine,
+.cl-ai-app-preview .cl-wa-status-avatar-wrap.mine {
+  box-shadow: 0 0 0 2px var(--cl-t-status-ring, var(--cl-online));
+}
+[data-ai-theme="on"] .cl-set-radio.on,
+.cl-ai-app-preview .cl-set-radio.on {
+  border-color: var(--cl-t-settings-radio, var(--cl-primary));
+  background: var(--cl-t-settings-radio, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-set-row-ico,
+.cl-ai-app-preview .cl-set-row-ico {
+  color: var(--cl-t-settings-rowIcon, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-set-row-value,
+.cl-ai-app-preview .cl-set-row-value {
+  color: var(--cl-t-settings-rowValue, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-set-error,
+.cl-ai-app-preview .cl-set-error {
+  color: var(--cl-t-settings-error, var(--cl-danger));
+}
+[data-ai-theme="on"] .forgot-panel .brand-cipher,
+.cl-ai-app-preview .forgot-panel .brand-cipher {
+  color: var(--cl-t-forgot-brand, var(--cl-text));
+}
+[data-ai-theme="on"] .login-page.compact .security-footer,
+.cl-ai-app-preview[data-preview-page="forgot"] .security-footer {
+  color: var(--cl-t-forgot-footer, var(--cl-muted));
+}
+
+[data-ai-theme="on"] .cl-wa-create-call,
+.cl-ai-app-preview .cl-wa-create-call {
+  background: var(--cl-t-calls-create, transparent);
+}
+[data-ai-theme="on"] .cl-wa-section,
+.cl-ai-app-preview .cl-wa-section {
+  color: var(--cl-t-calls-section, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-wa-calls .cl-wa-row-main strong,
+.cl-ai-app-preview .cl-wa-calls .cl-wa-row-main strong {
+  color: var(--cl-t-calls-name, var(--cl-text));
+}
+
+[data-ai-theme="on"] .cl-wa-my-status,
+.cl-ai-app-preview .cl-wa-my-status {
+  background: var(--cl-t-status-mine, transparent);
+}
+[data-ai-theme="on"] .cl-wa-status .cl-wa-row-main strong,
+.cl-ai-app-preview .cl-wa-status .cl-wa-row-main strong {
+  color: var(--cl-t-status-name, var(--cl-text));
+}
+[data-ai-theme="on"] .cl-wa-status .cl-wa-row-sub,
+.cl-ai-app-preview .cl-wa-status .cl-wa-row-sub {
+  color: var(--cl-t-status-time, var(--cl-muted));
+}
+
+[data-ai-theme="on"] .cl-set-search,
+.cl-ai-app-preview .cl-set-search {
+  background: var(--cl-t-settings-search, var(--cl-composer-bg));
+}
+[data-ai-theme="on"] .cl-set-close,
+[data-ai-theme="on"] .cl-set-back,
+.cl-ai-app-preview .cl-set-close,
+.cl-ai-app-preview .cl-set-back {
+  color: var(--cl-t-settings-back, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-set-content-head p,
+[data-ai-theme="on"] .cl-set-note,
+.cl-ai-app-preview .cl-set-content-head p,
+.cl-ai-app-preview .cl-set-note {
+  color: var(--cl-t-settings-desc, var(--cl-muted));
+}
+[data-ai-theme="on"] .cl-set-row-text,
+.cl-ai-app-preview .cl-set-row-text {
+  color: var(--cl-t-settings-rowTitle, var(--cl-text));
+}
+
+[data-ai-theme="on"] .cl-profile-save,
+.cl-ai-app-preview .cl-profile-save {
+  background: var(--cl-t-profile-save, var(--cl-primary));
+}
+[data-ai-theme="on"] .cl-profile-close,
+.cl-ai-app-preview .cl-profile-close {
+  color: var(--cl-t-profile-close, var(--cl-icon));
+}
+[data-ai-theme="on"] .cl-contact-card,
+.cl-ai-app-preview .cl-contact-card {
+  background: var(--cl-t-contact-card, var(--cl-pane));
+}
+[data-ai-theme="on"] .cl-gallery-state,
+.cl-ai-app-preview .cl-gallery-state {
+  color: var(--cl-t-media-state, var(--cl-muted));
+}
+[data-ai-theme="on"] .technique-related-card,
+.cl-ai-app-preview .technique-related-card {
+  background: var(--cl-t-learn-related, var(--surface));
+}

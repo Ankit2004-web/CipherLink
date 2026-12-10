@@ -44,120 +44,34 @@ export function formatDayLabel(iso) {
 }
 
 export function avatarHue(name = "") {
+  const text = String(name ?? "");
   let sum = 0;
-  for (let i = 0; i < name.length; i += 1) sum += name.charCodeAt(i);
+  for (let i = 0; i < text.length; i += 1) sum += text.charCodeAt(i);
   return 255 + (sum % 18);
 }
 
 export function initials(name = "?") {
-  return (name.trim()[0] || "?").toUpperCase();
+  const text = String(name ?? "").trim();
+  return (text[0] || "?").toUpperCase();
 }
 
+export function asDisplayText(value, fallback = "") {
+  if (value == null) return fallback;
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  return fallback;
+}
+
+export { EMOJI_CATEGORIES, GETEMOJI_SOURCE } from "./data/getEmojiCatalog.js";
+
+/** Compact reaction / quick-pick strip (not the full picker catalog). */
 export const EMOJIS = [
   "😀", "😂", "😍", "🥰", "😎", "🤔", "😢", "😡",
   "👍", "👎", "👏", "🙏", "🔥", "❤️", "💙", "✨",
   "🎉", "✅", "❌", "👀", "💯", "🤝", "😴", "🥳",
 ];
 
-export const EMOJI_CATEGORIES = [
-  {
-    id: "smileys",
-    label: "Smileys",
-    items: [
-      "😀", "😃", "😄", "😁", "😅", "😂", "🤣", "😊", "😇", "🙂", "😉", "😍", "🥰", "😘",
-      "😗", "😚", "😋", "😜", "🤪", "😝", "🤑", "🤗", "🤭", "🤫", "🤔", "🤐", "🤨", "😐",
-      "😑", "😶", "😏", "😒", "🙄", "😬", "😮", "😯", "😲", "😳", "🥺", "😢", "😭", "😤",
-      "😠", "😡", "🤬", "😈", "👿", "💀", "☠️", "💩", "🤡", "👹", "👺", "👻", "👽", "🤖",
-    ],
-  },
-  {
-    id: "gestures",
-    label: "Gestures",
-    items: [
-      "👋", "🤚", "🖐", "✋", "🖖", "👌", "🤌", "🤏", "✌️", "🤞", "🤟", "🤘", "🤙", "👈",
-      "👉", "👆", "👇", "☝️", "👍", "👎", "✊", "👊", "🤛", "🤜", "👏", "🙌", "👐", "🤲",
-      "🤝", "🙏", "💪", "🦾", "💅", "🤳", "💃", "🕺", "Leg‍♀️", "🏃", "🧘", "🧗",
-    ],
-  },
-  {
-    id: "hearts",
-    label: "Hearts",
-    items: [
-      "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔", "❣️", "💕", "💞", "💓",
-      "💗", "💖", "💘", "💝", "💟", "☮️", "✝️", "☪️", "🕉", "☸️", "✡️", "🔯", "🕎", "☯️",
-      "☦️", "🛐", "⛎", "♈", "♉", "♊", "♋", "♌", "♍", "♎", "♏", "♐", "♑", "♒", "♓",
-    ],
-  },
-  {
-    id: "animals",
-    label: "Animals",
-    items: [
-      "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮", "🐷", "🐸",
-      "🐵", "🙈", "🙉", "🙊", "🐒", "🐔", "🐧", "🐦", "🐤", "🦆", "🦅", "🦉", "🦇", "🐺",
-      "🐗", "🐴", "🦄", "🐝", "🪱", "🐛", "🦋", "🐌", "🐞", "🐜", "🪰", "🪲", "🪳", "🦟",
-    ],
-  },
-  {
-    id: "food",
-    label: "Food",
-    items: [
-      "🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🫐", "🍈", "🍒", "🍑", "🥭", "🍍",
-      "🥥", "🥝", "🍅", "🍆", "🥑", "🥦", "🥬", "🥒", "🌶", "🫑", "🌽", "🥕", "🫒", "🧄",
-      "🧅", "🥔", "🍠", "🥐", "🥯", "🍞", "🥖", "🥨", "🧀", "🥚", "🍳", "🧈", "🥞", "🧇",
-    ],
-  },
-  {
-    id: "activity",
-    label: "Activity",
-    items: [
-      "⚽️", "🏀", "🏈", "⚾️", "🥎", "🎾", "🏐", "🏉", "🥏", "🎱", "🪀", "🏓", "🏸", "🏒",
-      "🏑", "🥍", "🏏", "🪃", "🥅", "⛳️", "🪁", "🏹", "🎣", "🤿", "🥊", "🥋", "🎽", "🛹",
-      "🛼", "🛷", "⛸", "🥌", "🎿", "⛷", "🏂", "🪂", "🏋️", "🤼", "🤸", "⛹️", "🤺", "🤾",
-    ],
-  },
-  {
-    id: "objects",
-    label: "Objects",
-    items: [
-      "⌚️", "📱", "💻", "⌨️", "🖥", "🖨", "🖱", "🖲", "🕹", "🗜", "💾", "💿", "📷", "📸",
-      "📹", "🎥", "📽", "🎞", "📞", "☎️", "📟", "📠", "📺", "📻", "🎙", "🎚", "🎛", "🧭",
-      "⏱", "⏲", "⏰", "🕰", "⌛️", "⏳", "📡", "🔋", "🔌", "💡", "🔦", "🕯", "🪔", "🧯",
-    ],
-  },
-];
-
-export const STICKER_PACKS = [
-  {
-    id: "classic",
-    label: "Classic",
-    stickers: ["😂", "🤣", "😅", "😆", "😊", "😍", "🥰", "😘", "😜", "🤪", "😎", "🤓", "🧐", "🥳", "😤", "😭"],
-  },
-  {
-    id: "react",
-    label: "React",
-    stickers: ["👍", "👎", "👏", "🙌", "🤝", "🙏", "💪", "🔥", "✨", "⭐️", "💯", "✅", "❌", "🎉", "🥳", "👀"],
-  },
-  {
-    id: "love",
-    label: "Love",
-    stickers: ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "❣️"],
-  },
-  {
-    id: "faces",
-    label: "Faces",
-    stickers: ["😺", "😸", "😹", "😻", "😼", "😽", "🙀", "😿", "😾", "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻"],
-  },
-  {
-    id: "mood",
-    label: "Mood",
-    stickers: ["😴", "🥱", "😪", "😮‍💨", "🥵", "🥶", "🥴", "😵", "🤯", "🤠", "🥸", "😈", "👻", "💀", "🤖", "👽"],
-  },
-  {
-    id: "foodie",
-    label: "Foodie",
-    stickers: ["🍕", "🍔", "🍟", "🌭", "🍿", "🧂", "🥓", "🥚", "🍳", "🧇", "🥞", "🧈", "🍞", "🥐", "🥨", "🥯"],
-  },
-];
+/** Image sticker packs live in ./stickers — re-exported for convenience. */
+export { STICKER_PACKS } from "./stickers/stickerPacks";
 
 export const GIF_TRENDING = [
   "happy", "lol", "love", "yes", "no", "wow", "clap", "dance", "cry", "fire", "ok", "thanks",

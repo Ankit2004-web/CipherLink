@@ -1,26 +1,47 @@
 import { useEffect, useMemo, useState } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  CallAddIcon,
+  PhoneCallIcon,
+  Video01Icon,
+} from "@hugeicons/core-free-icons";
 import { api } from "@/shared/api/client";
+import { usePreviewSandbox } from "@/features/chat/components/ai-theme/preview/PreviewSandbox.jsx";
 import { avatarHue, formatTime, initials } from "@/features/chat/utils";
 
-function PhoneIcon() {
+function PhoneIcon({ className = "icon" }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M8.2 4.8c.5-.5 1.3-.5 1.7 0l1.4 1.4c.4.4.5 1.1.2 1.6l-.8 1.3a1.4 1.4 0 0 0 .2 1.7l2.3 2.3a1.4 1.4 0 0 0 1.7.2l1.3-.8c.5-.3 1.2-.2 1.6.2l1.4 1.4c.5.5.5 1.3 0 1.7l-1.1 1.1c-.6.6-1.5.9-2.4.7-2.2-.4-4.8-2-7.1-4.3S5.4 9.2 5 7c-.2-.9.1-1.8.7-2.4l1.1-1.1Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-      />
-    </svg>
+    <HugeiconsIcon
+      icon={PhoneCallIcon}
+      size={22}
+      color="currentColor"
+      strokeWidth={1.8}
+      className={className}
+    />
   );
 }
 
-function VideoIcon() {
+function VideoIcon({ className = "icon" }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="3.5" y="7" width="11.5" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M15 10.2 20 7.5v9l-5-2.7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-    </svg>
+    <HugeiconsIcon
+      icon={Video01Icon}
+      size={22}
+      color="currentColor"
+      strokeWidth={1.8}
+      className={className}
+    />
+  );
+}
+
+function NewCallIcon({ className = "icon" }) {
+  return (
+    <HugeiconsIcon
+      icon={CallAddIcon}
+      size={22}
+      color="currentColor"
+      strokeWidth={1.8}
+      className={className}
+    />
   );
 }
 
@@ -37,15 +58,21 @@ function CallArrow({ outgoing, missed }) {
 }
 
 export default function CallsPanel({ user, onCall }) {
-  const [calls, setCalls] = useState([]);
-  const [contacts, setContacts] = useState([]);
+  const preview = usePreviewSandbox();
+  const [calls, setCalls] = useState(() => preview?.calls || []);
+  const [contacts, setContacts] = useState(() => preview?.contacts || []);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
+    if (preview?.enabled) {
+      setCalls(preview.calls || []);
+      setContacts(preview.contacts || []);
+      return undefined;
+    }
     api.callHistory().then((d) => setCalls(d.calls || [])).catch(() => {});
     api.contacts().then((d) => setContacts(d.contacts || [])).catch(() => {});
-  }, []);
+  }, [preview]);
 
   const me = user?.username || "";
 
@@ -70,10 +97,7 @@ export default function CallsPanel({ user, onCall }) {
         <h2>Calls</h2>
         <div className="cl-wa-pane-actions">
           <button type="button" className="cl-icon-btn" title="New call" aria-label="New call" onClick={() => setPickerOpen(true)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8.2 4.8c.5-.5 1.3-.5 1.7 0l1.4 1.4c.4.4.5 1.1.2 1.6l-.8 1.3a1.4 1.4 0 0 0 .2 1.7l2.3 2.3a1.4 1.4 0 0 0 1.7.2l1.3-.8c.5-.3 1.2-.2 1.6.2l1.4 1.4c.5.5.5 1.3 0 1.7l-1.1 1.1c-.6.6-1.5.9-2.4.7-2.2-.4-4.8-2-7.1-4.3S5.4 9.2 5 7c-.2-.9.1-1.8.7-2.4l1.1-1.1Z" fill="none" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M17.5 5.5v4M15.5 7.5h4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
+            <NewCallIcon />
           </button>
         </div>
       </header>

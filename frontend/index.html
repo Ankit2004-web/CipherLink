@@ -4,12 +4,69 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CipherLink</title>
+    <script>
+      (function () {
+        try {
+          var p = localStorage.getItem("cipherlink-theme") || "dark";
+          var theme = p;
+          if (p === "system") {
+            theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          } else if (p !== "light" && p !== "dark") {
+            theme = "dark";
+          }
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+    <style>
+      #cl-asset-fallback {
+        display: none;
+        min-height: 100vh;
+        place-items: center;
+        margin: 0;
+        background: #0b0812;
+        color: #faf8ff;
+        font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+        text-align: center;
+        padding: 2rem;
+      }
+      #cl-asset-fallback.show { display: grid; }
+      #cl-asset-fallback p { max-width: 28rem; line-height: 1.5; }
+      #cl-asset-fallback button {
+        margin-top: 1rem;
+        border: 0;
+        border-radius: 12px;
+        padding: 0.7rem 1.2rem;
+        background: #8b5cff;
+        color: #fff;
+        font-weight: 700;
+        cursor: pointer;
+      }
+    </style>
+    <script>
+      window.addEventListener("error", function (event) {
+        var el = event.target;
+        if (!el || (el.tagName !== "SCRIPT" && el.tagName !== "LINK")) return;
+        var href = el.src || el.href || "";
+        if (href.indexOf("/static/react/") === -1) return;
+        var box = document.getElementById("cl-asset-fallback");
+        if (box) box.classList.add("show");
+      }, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <div id="cl-asset-fallback">
+      <div>
+        <p>CipherLink could not load its latest files. Press Ctrl+Shift+R to hard-refresh, then open Chat again.</p>
+        <button type="button" onclick="location.reload()">Reload</button>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

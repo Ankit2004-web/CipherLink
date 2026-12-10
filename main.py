@@ -37,10 +37,14 @@ def create_demo_users() -> int:
 
 
 def run_web(args: argparse.Namespace) -> int:
+    from src.share_origin import lan_ipv4
     from web.app import app
 
     port = args.port or int(os.environ.get("PORT", "5000"))
     print(f"CipherLink web app running at http://127.0.0.1:{port}")
+    lan = lan_ipv4()
+    if lan:
+        print(f"On your phone (same Wi-Fi): http://{lan}:{port}")
     print("Open this URL in two browsers/profiles to chat as different users.")
     app.run(host="0.0.0.0", port=port, debug=args.debug)
     return 0

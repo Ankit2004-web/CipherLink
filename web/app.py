@@ -31,10 +31,17 @@ if str(ROOT) not in sys.path:
 
 from src.env_loader import load_env_file  # noqa: E402
 
-load_env_file(ROOT / ".env")
+load_env_file(ROOT / ".env")  # AI_* keys always refresh from .env
 
 from src.chat_service import ChatError, ChatService  # noqa: E402
 from src.database import Database  # noqa: E402
+from src.ai_group_suggestions import (  # noqa: E402
+    active_ai_provider,
+    generate_group_description_suggestions,
+    generate_group_name_suggestions,
+    last_suggestion_meta,
+)
+from src.share_origin import share_origin  # noqa: E402
 
 
 def create_app() -> Flask:
@@ -97,11 +104,28 @@ def create_app() -> Flask:
     react_dir = Path(app.static_folder) / "react"
     react_index = react_dir / "index.html"
 
+    def send_spa_index():
+        response = send_from_directory(react_dir, "index.html")
+        # index.html must never be cached — Vite hashes change on every rebuild.
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
+
     def serve_spa():
         """Serve the Vite React build when present (production / Render)."""
         if react_index.is_file():
-            return send_from_directory(react_dir, "index.html")
+            return send_spa_index()
         return None
+
+    @app.after_request
+    def disable_html_cache(response):
+        mime = (response.mimetype or "").split(";", 1)[0].strip()
+        if mime == "text/html":
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        return response
 
     def message_to_dict(m):
         return {
@@ -310,8 +334,16 @@ def create_app() -> Flask:
         chat_session, err = require_session()
         if err:
             return err
+        mark_read = request.args.get("mark_read", "1") not in ("0", "false", "False")
         try:
-            messages = service.get_conversation(chat_session, contact)
+            limit = int(request.args.get("limit", "200"))
+        except ValueError:
+            limit = 200
+        limit = max(20, min(limit, 500))
+        try:
+            messages = service.get_conversation(
+                chat_session, contact, mark_read=mark_read, limit=limit
+            )
         except ChatError as exc:
             return jsonify({"error": str(exc)}), 400
         return jsonify({"messages": [message_to_dict(m) for m in messages]})
@@ -539,10 +571,78 @@ def create_app() -> Flask:
                 chat_session,
                 data.get("name") or "",
                 data.get("members") or [],
+                description=data.get("description") or "",
             )
         except ChatError as exc:
             return jsonify({"error": str(exc)}), 400
         return jsonify({"ok": True, "group": group})
+
+    @app.route("/api/groups/<int:group_id>/avatar", methods=["POST"])
+    def api_group_avatar(group_id: int):
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        try:
+            group = service.set_group_avatar(
+                chat_session,
+                group_id,
+                int(data.get("avatar_media_id") or data.get("media_id") or 0),
+            )
+        except (ChatError, TypeError, ValueError) as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, "group": group})
+
+    @app.route("/api/ai/group-name-suggestions", methods=["POST"])
+    def api_ai_group_name_suggestions():
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        suggestions = generate_group_name_suggestions(data.get("input") or "")
+        provider, real = active_ai_provider()
+        meta = last_suggestion_meta()
+        return jsonify(
+            {
+                "suggestions": suggestions,
+                "provider": provider,
+                "real_ai": real,
+                "source": meta.get("source") or "local",
+                "fallback": bool(meta.get("fallback")),
+                "reason": meta.get("reason") or "",
+            }
+        )
+
+    @app.route("/api/ai/group-description-suggestions", methods=["POST"])
+    def api_ai_group_description_suggestions():
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        suggestions = generate_group_description_suggestions(
+            data.get("groupName") or data.get("group_name") or "",
+            data.get("existingDescription") or data.get("existing_description") or "",
+        )
+        provider, real = active_ai_provider()
+        meta = last_suggestion_meta()
+        return jsonify(
+            {
+                "suggestions": suggestions,
+                "provider": provider,
+                "real_ai": real,
+                "source": meta.get("source") or "local",
+                "fallback": bool(meta.get("fallback")),
+                "reason": meta.get("reason") or "",
+            }
+        )
+
+    @app.route("/api/ai/status")
+    def api_ai_status():
+        chat_session, err = require_session()
+        if err:
+            return err
+        provider, real = active_ai_provider()
+        return jsonify({"provider": provider, "real_ai": real})
 
     @app.route("/api/groups/<int:group_id>/messages")
     def api_group_messages(group_id: int):
@@ -651,6 +751,20 @@ def create_app() -> Flask:
         except ChatError as exc:
             return jsonify({"error": str(exc)}), 400
         return jsonify({"ok": True, "settings": settings})
+
+    @app.route("/api/wallpapers/generate", methods=["POST"])
+    def api_wallpapers_generate():
+        """Generate a wallpaper preview with AI. Does not apply it until settings update."""
+        chat_session, err = require_session()
+        if err:
+            return err
+        data = request.get_json(silent=True) or {}
+        prompt = data.get("prompt") or ""
+        try:
+            result = service.generate_ai_wallpaper(chat_session, prompt)
+        except ChatError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True, **result})
 
     @app.route("/api/starred")
     def api_starred():
@@ -762,6 +876,14 @@ def create_app() -> Flask:
         except ChatError as exc:
             return jsonify({"error": str(exc)}), 400
         return jsonify({"ok": True})
+
+    @app.route("/api/share-origin")
+    def api_share_origin():
+        """LAN or public origin so profile QR codes are phone-scannable."""
+        port = request.environ.get("SERVER_PORT") or os.environ.get("PORT", "5000")
+        scheme = "https" if request.is_secure else (request.scheme or "http")
+        payload = share_origin(request.host, scheme, port)
+        return jsonify(payload)
 
     @app.route("/health")
     def health():

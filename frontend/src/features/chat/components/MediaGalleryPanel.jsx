@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/shared/api/client";
+import { usePreviewSandbox } from "@/features/chat/components/ai-theme/preview/PreviewSandbox.jsx";
 
 function formatSize(bytes) {
   const n = Number(bytes) || 0;
@@ -116,6 +117,7 @@ export default function MediaGalleryPanel({
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
   const [preview, setPreview] = useState(null);
+  const sandbox = usePreviewSandbox();
   const sentinelRef = useRef(null);
   const loadingRef = useRef(false);
 
@@ -133,6 +135,21 @@ export default function MediaGalleryPanel({
   const fetchPage = useCallback(
     async ({ reset = false, pageCursor = null } = {}) => {
       if (loadingRef.current) return;
+      if (sandbox?.enabled) {
+        const all = sandbox.media || [];
+        const next =
+          tab === "links"
+            ? all.filter((item) => item.kind === "link" || item.msg_type === "link")
+            : tab === "docs"
+              ? all.filter((item) => item.kind === "doc" || item.msg_type === "doc")
+              : all.filter((item) => item.msg_type === "image" || item.msg_type === "video" || item.msg_type === "audio");
+        setItems(next);
+        setCursor(null);
+        setHasMore(false);
+        setLoading(false);
+        setLoadingMore(false);
+        return;
+      }
       loadingRef.current = true;
       if (reset) {
         setLoading(true);
@@ -159,7 +176,7 @@ export default function MediaGalleryPanel({
         loadingRef.current = false;
       }
     },
-    [tab, scopeParams]
+    [tab, scopeParams, sandbox?.enabled]
   );
 
   useEffect(() => {

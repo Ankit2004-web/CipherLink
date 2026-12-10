@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -66,6 +67,31 @@ class TestChatService(unittest.TestCase):
         self.assertEqual(alice_view[0].text, "Hello Bob, this is private")
         self.assertTrue(alice_view[0].mine)
         self.assertFalse(bob_view[0].mine)
+
+    def test_message_delivery_and_read_status(self) -> None:
+        alice = self.service.register("alice", "alice123")
+        bob = self.service.register("bob", "bob12345")
+
+        sent = self.service.send_message(alice, "bob", "Status check")
+        self.assertEqual(sent["status"], "sent")
+
+        # Before Bob's client acknowledges, Alice still sees "sent".
+        alice_before = self.service.get_conversation(alice, "bob", mark_read=False)
+        self.assertEqual(alice_before[0].status, "sent")
+
+        # Bob's heartbeat / app online → delivered.
+        self.service.heartbeat(bob)
+        alice_delivered = self.service.get_conversation(alice, "bob", mark_read=False)
+        self.assertEqual(alice_delivered[0].status, "delivered")
+
+        # Bob opens the chat → read (receipts on by default).
+        self.service.get_conversation(bob, "alice", mark_read=True)
+        alice_read = self.service.get_conversation(alice, "bob", mark_read=False)
+        self.assertEqual(alice_read[0].status, "read")
+
+        # Self-chat is immediately read.
+        note = self.service.send_message(alice, "alice", "note to self")
+        self.assertEqual(note["status"], "read")
 
     def test_wrong_password(self) -> None:
         self.service.register("carol", "carol123")
@@ -212,6 +238,38 @@ class TestChatService(unittest.TestCase):
         self.assertEqual(bob_updated["display_name"], "Bob Only")
         still_alice = self.service.get_profile(alice)
         self.assertEqual(still_alice["display_name"], "Alice Wonder")
+
+    def test_sticker_message_metadata_roundtrip(self) -> None:
+        alice = self.service.register("alice", "alice123")
+        bob = self.service.register("bob", "bob12345")
+        payload = json.dumps(
+            {
+                "v": 1,
+                "kind": "sticker",
+                "id": "funny_laugh",
+                "packId": "funny",
+                "url": "/static/react/stickers/funny/laugh.svg",
+                "name": "Laughing",
+                "animated": False,
+            }
+        )
+        sent = self.service.send_message(alice, "bob", payload, msg_type="sticker")
+        self.assertIn("id", sent)
+
+        bob_view = self.service.get_conversation(bob, "alice")
+        self.assertEqual(len(bob_view), 1)
+        self.assertEqual(bob_view[0].msg_type, "sticker")
+        self.assertIn("funny_laugh", bob_view[0].text)
+        self.assertIn("Laughing", bob_view[0].text)
+
+        chats = self.service.chat_list(bob)
+        bob_chat = next(c for c in chats if c["username"] == "alice")
+        self.assertEqual(bob_chat["last_preview"], "🎭 Laughing")
+
+        self.service.send_message(alice, "bob", "😂", msg_type="sticker")
+        chats2 = self.service.chat_list(bob)
+        bob_chat2 = next(c for c in chats2 if c["username"] == "alice")
+        self.assertEqual(bob_chat2["last_preview"], "😂")
 
     def test_profile_avatar_must_be_owned(self) -> None:
         alice = self.service.register("alice", "alice123")

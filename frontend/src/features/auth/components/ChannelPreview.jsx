@@ -1,55 +1,113 @@
 import { useEffect, useState } from "react";
+import MessageBubble from "@/features/chat/components/MessageBubble.jsx";
+import "@/shared/styles/chat.css";
 
 const PHASES = {
   TYPING: 0,
   IN: 1,
   SEAL: 2,
-  OUT: 3,
-  HOLD: 4,
+  OUT_TYPING: 3,
+  OUT: 4,
+  HOLD: 5,
 };
 
-/**
- * Looping video-like encrypted chat demo for the login hero.
- */
+const PREVIEW_IN = {
+  id: "preview-in",
+  mine: false,
+  deleted: false,
+  text: "Meeting notes ready — sending over CipherLink.",
+  created_at: "2026-09-02T09:14:00",
+  status: "delivered",
+  msg_type: "text",
+};
+
+const PREVIEW_SEAL = {
+  id: "preview-seal",
+  mine: false,
+  deleted: false,
+  text: "Sealing… AES-256-GCM",
+  created_at: "2026-09-02T09:14:20",
+  status: "delivered",
+  msg_type: "text",
+};
+
+const PREVIEW_OUT_BASE = {
+  id: "preview-out",
+  mine: true,
+  deleted: false,
+  text: "Received. Only we can decrypt this.",
+  created_at: "2026-09-02T09:15:00",
+  msg_type: "text",
+};
+
+function TypingDots({ mine }) {
+  return (
+    <div
+      className={`cl-msg ${mine ? "mine" : "theirs"} hero-preview-typing hero-preview-enter`}
+      aria-hidden="true"
+    >
+      <span />
+      <span />
+      <span />
+    </div>
+  );
+}
+
+function PreviewBubble({ msg, dim }) {
+  return (
+    <div
+      className={`hero-preview-msg-wrap${msg.mine ? " mine" : " theirs"}${dim ? " is-dim" : ""} hero-preview-enter`}
+    >
+      <MessageBubble msg={msg} />
+    </div>
+  );
+}
+
 export default function ChannelPreview() {
   const [phase, setPhase] = useState(PHASES.TYPING);
   const [cycle, setCycle] = useState(0);
+  const [outStatus, setOutStatus] = useState("pending");
 
   useEffect(() => {
-    const reduceMotion = window.matchMedia?.(
-      "(prefers-reduced-motion: reduce)"
-    )?.matches;
+    let cancelled = false;
+    const timers = [];
 
-    if (reduceMotion) {
-      setPhase(PHASES.HOLD);
-      return undefined;
-    }
+    const schedule = (fn, ms) => {
+      timers.push(
+        window.setTimeout(() => {
+          if (!cancelled) fn();
+        }, ms)
+      );
+    };
 
-    const timers = [
-      window.setTimeout(() => setPhase(PHASES.IN), 1100),
-      window.setTimeout(() => setPhase(PHASES.SEAL), 2600),
-      window.setTimeout(() => setPhase(PHASES.OUT), 4200),
-      window.setTimeout(() => setPhase(PHASES.HOLD), 5600),
-      window.setTimeout(() => {
-        setPhase(PHASES.TYPING);
-        setCycle((c) => c + 1);
-      }, 8600),
-    ];
+    setPhase(PHASES.TYPING);
+    setOutStatus("pending");
 
-    return () => timers.forEach((id) => window.clearTimeout(id));
+    schedule(() => setPhase(PHASES.IN), 1100);
+    schedule(() => setPhase(PHASES.SEAL), 2500);
+    schedule(() => setPhase(PHASES.OUT_TYPING), 3900);
+    schedule(() => setPhase(PHASES.OUT), 5400);
+    schedule(() => setOutStatus("sent"), 5800);
+    schedule(() => setOutStatus("delivered"), 6500);
+    schedule(() => setOutStatus("read"), 7400);
+    schedule(() => setPhase(PHASES.HOLD), 8600);
+    schedule(() => setCycle((c) => c + 1), 11200);
+
+    return () => {
+      cancelled = true;
+      timers.forEach((id) => window.clearTimeout(id));
+    };
   }, [cycle]);
 
   const showTyping = phase === PHASES.TYPING;
   const showIn = phase >= PHASES.IN;
-  const showSeal = phase >= PHASES.SEAL;
+  const showSeal = phase === PHASES.SEAL;
+  const showOutTyping = phase === PHASES.OUT_TYPING;
   const showOut = phase >= PHASES.OUT;
   const sealing = phase === PHASES.SEAL;
 
   return (
-    <div className="hero-preview is-live" aria-hidden="true">
-      <div className="hero-preview-scan" />
-      <div className="hero-preview-glow" />
-
+    <div className="hero-preview is-live hero-preview--frame" aria-hidden="true">
       <div className="hero-preview-bar">
         <span className="hero-preview-dot" />
         <span className="hero-preview-dot" />
@@ -61,39 +119,15 @@ export default function ChannelPreview() {
         </span>
       </div>
 
-      <div className="hero-preview-thread" key={cycle}>
-        {showTyping ? (
-          <div className="hero-typing enter">
-            <span />
-            <span />
-            <span />
-          </div>
-        ) : null}
-
-        {showIn ? (
-          <div className={`hero-msg in enter${sealing ? " dim" : ""}`}>
-            <p>Meeting notes are ready — sending over CipherLink.</p>
-            <span>Encrypted · 09:14</span>
-          </div>
-        ) : null}
-
-        {showSeal ? (
-          <div className={`hero-msg in sealed enter${sealing ? " pulse" : ""}`}>
-            <div className="hero-seal">
-              <span className="hero-seal-lock" />
-              <code className="hero-seal-code">a8f3…c21e · AES-256-GCM</code>
-            </div>
-            <span>{sealing ? "Sealing payload…" : "Payload sealed"}</span>
-            <div className="hero-seal-bar" />
-          </div>
-        ) : null}
-
-        {showOut ? (
-          <div className="hero-msg out enter shimmer">
-            <p>Received. Only we can decrypt this thread.</p>
-            <span>Verified · 09:15</span>
-          </div>
-        ) : null}
+      <div className="cl-conversation wallpaper-default hero-preview-stage">
+        <div className="cl-conversation-wallpaper" aria-hidden="true" />
+        <div className="cl-thread hero-preview-msgs" key={cycle}>
+          {showTyping ? <TypingDots mine={false} /> : null}
+          {showIn ? <PreviewBubble msg={PREVIEW_IN} dim={sealing} /> : null}
+          {showSeal ? <PreviewBubble msg={PREVIEW_SEAL} /> : null}
+          {showOutTyping ? <TypingDots mine /> : null}
+          {showOut ? <PreviewBubble msg={{ ...PREVIEW_OUT_BASE, status: outStatus }} /> : null}
+        </div>
       </div>
     </div>
   );

@@ -268,6 +268,7 @@ class PostgresDatabase:
                 CREATE TABLE IF NOT EXISTS chat_groups (
                     id SERIAL PRIMARY KEY,
                     name TEXT NOT NULL,
+                    description TEXT,
                     owner_id INTEGER NOT NULL REFERENCES users(id),
                     created_at TEXT NOT NULL
                 );
@@ -346,6 +347,8 @@ class PostgresDatabase:
             ("users", "read_receipts", "INTEGER NOT NULL DEFAULT 1"),
             ("users", "wallpaper", "TEXT"),
             ("chat_settings", "disappear_seconds", "INTEGER NOT NULL DEFAULT 0"),
+            ("chat_groups", "description", "TEXT"),
+            ("chat_groups", "avatar_media_id", "INTEGER"),
         ]
         for table, column, decl in alters:
             exists = conn.execute(
@@ -495,9 +498,23 @@ class PostgresDatabase:
                     msg_type,
                     media_id,
                     1 if forwarded else 0,
-                    now,
+                    # Leave undelivered until recipient device acknowledges (heartbeat / open chat).
+                    # Self-chat is delivered+read immediately.
+                    now if sender_id == recipient_id else None,
                 ),
             ).fetchone()
+            if sender_id == recipient_id and row is not None:
+                conn.execute(
+                    """
+                    UPDATE messages
+                    SET read_at = COALESCE(read_at, %s)
+                    WHERE id = %s
+                    """,
+                    (now, int(row["id"])),
+                )
+                row = conn.execute(
+                    "SELECT * FROM messages WHERE id = %s", (int(row["id"]),)
+                ).fetchone()
         return _row_to_message(row)
 
     def get_message(self, message_id: int) -> MessageRecord | None:
@@ -507,23 +524,39 @@ class PostgresDatabase:
             ).fetchone()
         return _row_to_message(row) if row else None
 
-    def get_conversation(self, user_a: int, user_b: int) -> list[MessageRecord]:
+    def get_conversation(self, user_a: int, user_b: int, limit: int | None = 200) -> list[MessageRecord]:
         with self._connection() as conn:
             settings = conn.execute(
                 "SELECT cleared_before_id FROM chat_settings WHERE user_id = %s AND peer_id = %s",
                 (user_a, user_b),
             ).fetchone()
             cleared = int(settings["cleared_before_id"]) if settings else 0
-            rows = conn.execute(
-                """
-                SELECT * FROM messages
-                WHERE ((sender_id = %s AND recipient_id = %s)
-                    OR (sender_id = %s AND recipient_id = %s))
-                  AND id > %s
-                ORDER BY created_at ASC, id ASC
-                """,
-                (user_a, user_b, user_b, user_a, cleared),
-            ).fetchall()
+            if limit is None or limit <= 0:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE ((sender_id = %s AND recipient_id = %s)
+                        OR (sender_id = %s AND recipient_id = %s))
+                      AND id > %s
+                    ORDER BY created_at ASC, id ASC
+                    """,
+                    (user_a, user_b, user_b, user_a, cleared),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM (
+                        SELECT * FROM messages
+                        WHERE ((sender_id = %s AND recipient_id = %s)
+                            OR (sender_id = %s AND recipient_id = %s))
+                          AND id > %s
+                        ORDER BY id DESC
+                        LIMIT %s
+                    ) recent
+                    ORDER BY created_at ASC, id ASC
+                    """,
+                    (user_a, user_b, user_b, user_a, cleared, int(limit)),
+                ).fetchall()
         return [_row_to_message(r) for r in rows]
 
     def mark_delivered(self, user_id: int, peer_id: int) -> None:
@@ -536,6 +569,18 @@ class PostgresDatabase:
                   AND deleted_everyone = 0
                 """,
                 (now, user_id, peer_id),
+            )
+
+    def mark_all_delivered_to(self, user_id: int) -> None:
+        """Mark all inbound messages as delivered when the recipient's client is online."""
+        now = _now()
+        with self._connection() as conn:
+            conn.execute(
+                """
+                UPDATE messages SET delivered_at = COALESCE(delivered_at, %s)
+                WHERE recipient_id = %s AND delivered_at IS NULL AND deleted_everyone = 0
+                """,
+                (now, user_id),
             )
 
     def mark_read(self, user_id: int, peer_id: int) -> None:
@@ -721,45 +766,76 @@ class PostgresDatabase:
             ).fetchone()
 
     def chat_list_rows(self, user_id: int) -> list[dict[str, Any]]:
+        """Build DM chat rows with a small fixed number of queries (not N+1 per user)."""
         with self._connection() as conn:
+            blocked = {
+                int(r["blocked_id"])
+                for r in conn.execute(
+                    "SELECT blocked_id FROM blocks WHERE user_id = %s", (user_id,)
+                ).fetchall()
+            }
+            settings_by_peer = {
+                int(s["peer_id"]): s
+                for s in conn.execute(
+                    "SELECT * FROM chat_settings WHERE user_id = %s", (user_id,)
+                ).fetchall()
+            }
             users = conn.execute(
                 "SELECT id, username, display_name, about, avatar_media_id FROM users WHERE id != %s",
                 (user_id,),
             ).fetchall()
+
+            last_rows = conn.execute(
+                """
+                SELECT m.*
+                FROM messages m
+                INNER JOIN (
+                    SELECT
+                        CASE WHEN sender_id = %s THEN recipient_id ELSE sender_id END AS peer_id,
+                        MAX(id) AS max_id
+                    FROM messages
+                    WHERE (sender_id = %s OR recipient_id = %s)
+                      AND deleted_everyone = 0
+                    GROUP BY 1
+                ) t ON m.id = t.max_id
+                """,
+                (user_id, user_id, user_id),
+            ).fetchall()
+            last_by_peer: dict[int, Any] = {}
+            for last in last_rows:
+                peer_id = int(
+                    last["recipient_id"] if int(last["sender_id"]) == user_id else last["sender_id"]
+                )
+                settings = settings_by_peer.get(peer_id)
+                cleared = int(settings["cleared_before_id"]) if settings else 0
+                if int(last["id"]) <= cleared:
+                    continue
+                last_by_peer[peer_id] = last
+
+            unread_rows = conn.execute(
+                """
+                SELECT m.sender_id AS peer_id, COUNT(*) AS c
+                FROM messages m
+                LEFT JOIN chat_settings cs
+                  ON cs.user_id = %s AND cs.peer_id = m.sender_id
+                WHERE m.recipient_id = %s
+                  AND m.read_at IS NULL
+                  AND m.deleted_everyone = 0
+                  AND m.deleted_for_recipient = 0
+                  AND m.id > COALESCE(cs.cleared_before_id, 0)
+                GROUP BY m.sender_id
+                """,
+                (user_id, user_id),
+            ).fetchall()
+            unread_by_peer = {int(r["peer_id"]): int(r["c"]) for r in unread_rows}
+
             result = []
             for u in users:
                 peer_id = int(u["id"])
-                blocked = conn.execute(
-                    "SELECT 1 FROM blocks WHERE user_id = %s AND blocked_id = %s",
-                    (user_id, peer_id),
-                ).fetchone()
-                if blocked:
+                if peer_id in blocked:
                     continue
-                settings = conn.execute(
-                    "SELECT * FROM chat_settings WHERE user_id = %s AND peer_id = %s",
-                    (user_id, peer_id),
-                ).fetchone()
-                cleared = int(settings["cleared_before_id"]) if settings else 0
-                last = conn.execute(
-                    """
-                    SELECT * FROM messages
-                    WHERE ((sender_id = %s AND recipient_id = %s)
-                        OR (sender_id = %s AND recipient_id = %s))
-                      AND id > %s AND deleted_everyone = 0
-                    ORDER BY id DESC LIMIT 1
-                    """,
-                    (user_id, peer_id, peer_id, user_id, cleared),
-                ).fetchone()
-                unread_row = conn.execute(
-                    """
-                    SELECT COUNT(*) AS c FROM messages
-                    WHERE recipient_id = %s AND sender_id = %s
-                      AND id > %s AND read_at IS NULL AND deleted_everyone = 0
-                      AND deleted_for_recipient = 0
-                    """,
-                    (user_id, peer_id, cleared),
-                ).fetchone()
-                unread = int(unread_row["c"])
+                settings = settings_by_peer.get(peer_id)
+                last = last_by_peer.get(peer_id)
                 result.append(
                     {
                         "id": peer_id,
@@ -770,7 +846,10 @@ class PostgresDatabase:
                         "pinned": bool(settings["pinned"]) if settings else False,
                         "archived": bool(settings["archived"]) if settings else False,
                         "muted_until": settings["muted_until"] if settings else None,
-                        "unread": unread,
+                        "disappear_seconds": int(settings["disappear_seconds"] or 0)
+                        if settings and "disappear_seconds" in settings.keys()
+                        else 0,
+                        "unread": unread_by_peer.get(peer_id, 0),
                         "last_message_id": int(last["id"]) if last else None,
                         "last_message_at": last["created_at"] if last else None,
                         "last_msg_type": last["msg_type"] if last else None,
@@ -810,6 +889,17 @@ class PostgresDatabase:
             return conn.execute(
                 "SELECT * FROM media_files WHERE id = %s", (media_id,)
             ).fetchone()
+
+    def get_media_many(self, media_ids: list[int]) -> dict[int, Any]:
+        ids = sorted({int(i) for i in media_ids if i})
+        if not ids:
+            return {}
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM media_files WHERE id = ANY(%s)",
+                (ids,),
+            ).fetchall()
+        return {int(r["id"]): r for r in rows}
 
     def media_accessible_by(self, media_id: int, user_id: int) -> bool:
         with self._connection() as conn:
@@ -909,12 +999,15 @@ class PostgresDatabase:
                 (status_id, viewer_id, _now()),
             )
 
-    def create_group(self, name: str, owner_id: int, member_ids: list[int]) -> int:
+    def create_group(
+        self, name: str, owner_id: int, member_ids: list[int], description: str = ""
+    ) -> int:
         now = _now()
+        desc = (description or "").strip()[:160]
         with self._connection() as conn:
             row = conn.execute(
-                "INSERT INTO chat_groups (name, owner_id, created_at) VALUES (%s,%s,%s) RETURNING id",
-                (name.strip()[:80], owner_id, now),
+                "INSERT INTO chat_groups (name, description, owner_id, created_at) VALUES (%s,%s,%s,%s) RETURNING id",
+                (name.strip()[:80], desc or None, owner_id, now),
             ).fetchone()
             gid = int(row["id"])
             for uid in set(member_ids) | {owner_id}:
@@ -924,6 +1017,38 @@ class PostgresDatabase:
                     (gid, uid, role, now),
                 )
             return gid
+
+    def set_group_avatar(self, group_id: int, avatar_media_id: int | None) -> None:
+        with self._connection() as conn:
+            conn.execute(
+                "UPDATE chat_groups SET avatar_media_id = %s WHERE id = %s",
+                (avatar_media_id, group_id),
+            )
+
+    def get_group(self, group_id: int) -> dict[str, Any] | None:
+        with self._connection() as conn:
+            g = conn.execute(
+                "SELECT * FROM chat_groups WHERE id = %s",
+                (group_id,),
+            ).fetchone()
+            if not g:
+                return None
+            members = conn.execute(
+                """
+                SELECT u.id, u.username, u.display_name, m.role
+                FROM group_members m JOIN users u ON u.id = m.user_id
+                WHERE m.group_id = %s
+                """,
+                (group_id,),
+            ).fetchall()
+            return {
+                "id": g["id"],
+                "name": g["name"],
+                "description": (g.get("description") if hasattr(g, "get") else (g["description"] if "description" in g.keys() else None)) or "",
+                "owner_id": g["owner_id"],
+                "avatar_media_id": (g.get("avatar_media_id") if hasattr(g, "get") else (g["avatar_media_id"] if "avatar_media_id" in g.keys() else None)),
+                "members": [dict(m) for m in members],
+            }
 
     def list_groups_for_user(self, user_id: int) -> list[dict[str, Any]]:
         with self._connection() as conn:
@@ -946,11 +1071,14 @@ class PostgresDatabase:
                     """,
                     (g["id"],),
                 ).fetchall()
+                keys = g.keys() if hasattr(g, "keys") else []
                 out.append(
                     {
                         "id": g["id"],
                         "name": g["name"],
+                        "description": (g.get("description") if hasattr(g, "get") else (g["description"] if "description" in keys else None)) or "",
                         "owner_id": g["owner_id"],
+                        "avatar_media_id": (g.get("avatar_media_id") if hasattr(g, "get") else (g["avatar_media_id"] if "avatar_media_id" in keys else None)),
                         "members": [dict(m) for m in members],
                     }
                 )
@@ -1529,6 +1657,7 @@ class SqliteDatabase:
                 CREATE TABLE IF NOT EXISTS chat_groups (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL,
+                    description TEXT,
                     owner_id INTEGER NOT NULL,
                     created_at TEXT NOT NULL
                 );
@@ -1601,6 +1730,8 @@ class SqliteDatabase:
             self._ensure_column(conn, "users", "read_receipts", "INTEGER NOT NULL DEFAULT 1")
             self._ensure_column(conn, "users", "wallpaper", "TEXT")
             self._ensure_column(conn, "chat_settings", "disappear_seconds", "INTEGER NOT NULL DEFAULT 0")
+            self._ensure_column(conn, "chat_groups", "description", "TEXT")
+            self._ensure_column(conn, "chat_groups", "avatar_media_id", "INTEGER")
 
     @staticmethod
     def _ensure_column(conn: sqlite3.Connection, table: str, column: str, decl: str) -> None:
@@ -1659,6 +1790,7 @@ class SqliteDatabase:
 
     def save_message(self, sender_id, recipient_id, ciphertext, nonce, key_for_recipient, key_for_sender, *, reply_to_id=None, msg_type="text", media_id=None, forwarded=False):
         now = _now()
+        delivered = now if sender_id == recipient_id else None
         with self._connection() as conn:
             cur = conn.execute(
                 """
@@ -1667,9 +1799,15 @@ class SqliteDatabase:
                     created_at, reply_to_id, msg_type, media_id, forwarded, delivered_at
                 ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
-                (sender_id, recipient_id, ciphertext, nonce, key_for_recipient, key_for_sender, now, reply_to_id, msg_type, media_id, 1 if forwarded else 0, now),
+                (sender_id, recipient_id, ciphertext, nonce, key_for_recipient, key_for_sender, now, reply_to_id, msg_type, media_id, 1 if forwarded else 0, delivered),
             )
-            row = conn.execute("SELECT * FROM messages WHERE id = ?", (int(cur.lastrowid),)).fetchone()
+            mid = int(cur.lastrowid)
+            if sender_id == recipient_id:
+                conn.execute(
+                    "UPDATE messages SET read_at = COALESCE(read_at, ?) WHERE id = ?",
+                    (now, mid),
+                )
+            row = conn.execute("SELECT * FROM messages WHERE id = ?", (mid,)).fetchone()
         return _row_to_message(row)
 
     def get_message(self, message_id: int) -> MessageRecord | None:
@@ -1677,18 +1815,36 @@ class SqliteDatabase:
             row = conn.execute("SELECT * FROM messages WHERE id = ?", (message_id,)).fetchone()
         return _row_to_message(row) if row else None
 
-    def get_conversation(self, user_a: int, user_b: int) -> list[MessageRecord]:
+    def get_conversation(self, user_a: int, user_b: int, limit: int | None = 200) -> list[MessageRecord]:
         with self._connection() as conn:
-            settings = conn.execute("SELECT cleared_before_id FROM chat_settings WHERE user_id = ? AND peer_id = ?", (user_a, user_b)).fetchone()
+            settings = conn.execute(
+                "SELECT cleared_before_id FROM chat_settings WHERE user_id = ? AND peer_id = ?",
+                (user_a, user_b),
+            ).fetchone()
             cleared = int(settings["cleared_before_id"]) if settings else 0
-            rows = conn.execute(
-                """
-                SELECT * FROM messages
-                WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))
-                  AND id > ? ORDER BY created_at ASC, id ASC
-                """,
-                (user_a, user_b, user_b, user_a, cleared),
-            ).fetchall()
+            if limit is None or limit <= 0:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))
+                      AND id > ? ORDER BY created_at ASC, id ASC
+                    """,
+                    (user_a, user_b, user_b, user_a, cleared),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM (
+                        SELECT * FROM messages
+                        WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))
+                          AND id > ?
+                        ORDER BY id DESC
+                        LIMIT ?
+                    ) recent
+                    ORDER BY created_at ASC, id ASC
+                    """,
+                    (user_a, user_b, user_b, user_a, cleared, int(limit)),
+                ).fetchall()
         return [_row_to_message(r) for r in rows]
 
     def mark_delivered(self, user_id, peer_id):
@@ -1697,6 +1853,14 @@ class SqliteDatabase:
             conn.execute(
                 "UPDATE messages SET delivered_at = COALESCE(delivered_at, ?) WHERE recipient_id = ? AND sender_id = ? AND delivered_at IS NULL AND deleted_everyone = 0",
                 (now, user_id, peer_id),
+            )
+
+    def mark_all_delivered_to(self, user_id):
+        now = _now()
+        with self._connection() as conn:
+            conn.execute(
+                "UPDATE messages SET delivered_at = COALESCE(delivered_at, ?) WHERE recipient_id = ? AND delivered_at IS NULL AND deleted_everyone = 0",
+                (now, user_id),
             )
 
     def mark_read(self, user_id, peer_id):
@@ -1824,31 +1988,76 @@ class SqliteDatabase:
             ).fetchone()
 
     def chat_list_rows(self, user_id):
+        """Build DM chat rows with a small fixed number of queries (not N+1 per user)."""
         with self._connection() as conn:
-            users = conn.execute("SELECT id, username, display_name, about, avatar_media_id FROM users WHERE id != ?", (user_id,)).fetchall()
+            blocked = {
+                int(r["blocked_id"])
+                for r in conn.execute(
+                    "SELECT blocked_id FROM blocks WHERE user_id = ?", (user_id,)
+                ).fetchall()
+            }
+            settings_by_peer = {
+                int(s["peer_id"]): s
+                for s in conn.execute(
+                    "SELECT * FROM chat_settings WHERE user_id = ?", (user_id,)
+                ).fetchall()
+            }
+            users = conn.execute(
+                "SELECT id, username, display_name, about, avatar_media_id FROM users WHERE id != ?",
+                (user_id,),
+            ).fetchall()
+
+            last_rows = conn.execute(
+                """
+                SELECT m.*
+                FROM messages m
+                INNER JOIN (
+                    SELECT
+                        CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS peer_id,
+                        MAX(id) AS max_id
+                    FROM messages
+                    WHERE (sender_id = ? OR recipient_id = ?)
+                      AND deleted_everyone = 0
+                    GROUP BY peer_id
+                ) t ON m.id = t.max_id
+                """,
+                (user_id, user_id, user_id),
+            ).fetchall()
+            last_by_peer = {}
+            for last in last_rows:
+                peer_id = int(
+                    last["recipient_id"] if int(last["sender_id"]) == user_id else last["sender_id"]
+                )
+                settings = settings_by_peer.get(peer_id)
+                cleared = int(settings["cleared_before_id"]) if settings else 0
+                if int(last["id"]) <= cleared:
+                    continue
+                last_by_peer[peer_id] = last
+
+            unread_rows = conn.execute(
+                """
+                SELECT m.sender_id AS peer_id, COUNT(*) AS c
+                FROM messages m
+                LEFT JOIN chat_settings cs
+                  ON cs.user_id = ? AND cs.peer_id = m.sender_id
+                WHERE m.recipient_id = ?
+                  AND m.read_at IS NULL
+                  AND m.deleted_everyone = 0
+                  AND m.deleted_for_recipient = 0
+                  AND m.id > COALESCE(cs.cleared_before_id, 0)
+                GROUP BY m.sender_id
+                """,
+                (user_id, user_id),
+            ).fetchall()
+            unread_by_peer = {int(r["peer_id"]): int(r["c"]) for r in unread_rows}
+
             result = []
             for u in users:
                 peer_id = int(u["id"])
-                if conn.execute("SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?", (user_id, peer_id)).fetchone():
+                if peer_id in blocked:
                     continue
-                settings = conn.execute("SELECT * FROM chat_settings WHERE user_id = ? AND peer_id = ?", (user_id, peer_id)).fetchone()
-                cleared = int(settings["cleared_before_id"]) if settings else 0
-                last = conn.execute(
-                    """
-                    SELECT * FROM messages
-                    WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))
-                      AND id > ? AND deleted_everyone = 0 ORDER BY id DESC LIMIT 1
-                    """,
-                    (user_id, peer_id, peer_id, user_id, cleared),
-                ).fetchone()
-                unread = conn.execute(
-                    """
-                    SELECT COUNT(*) AS c FROM messages
-                    WHERE recipient_id = ? AND sender_id = ? AND id > ? AND read_at IS NULL
-                      AND deleted_everyone = 0 AND deleted_for_recipient = 0
-                    """,
-                    (user_id, peer_id, cleared),
-                ).fetchone()["c"]
+                settings = settings_by_peer.get(peer_id)
+                last = last_by_peer.get(peer_id)
                 result.append({
                     "id": peer_id,
                     "username": u["username"],
@@ -1858,7 +2067,10 @@ class SqliteDatabase:
                     "pinned": bool(settings["pinned"]) if settings else False,
                     "archived": bool(settings["archived"]) if settings else False,
                     "muted_until": settings["muted_until"] if settings else None,
-                    "unread": int(unread),
+                    "disappear_seconds": int(settings["disappear_seconds"] or 0)
+                    if settings and "disappear_seconds" in settings.keys()
+                    else 0,
+                    "unread": unread_by_peer.get(peer_id, 0),
                     "last_message_id": int(last["id"]) if last else None,
                     "last_message_at": last["created_at"] if last else None,
                     "last_msg_type": last["msg_type"] if last else None,
@@ -1883,6 +2095,18 @@ class SqliteDatabase:
     def get_media(self, media_id):
         with self._connection() as conn:
             return conn.execute("SELECT * FROM media_files WHERE id = ?", (media_id,)).fetchone()
+
+    def get_media_many(self, media_ids):
+        ids = sorted({int(i) for i in media_ids if i})
+        if not ids:
+            return {}
+        placeholders = ",".join("?" * len(ids))
+        with self._connection() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM media_files WHERE id IN ({placeholders})",
+                ids,
+            ).fetchall()
+        return {int(r["id"]): r for r in rows}
 
     def media_accessible_by(self, media_id, user_id):
         with self._connection() as conn:
@@ -1939,10 +2163,14 @@ class SqliteDatabase:
         with self._connection() as conn:
             conn.execute("INSERT OR IGNORE INTO status_views (status_id, viewer_id, viewed_at) VALUES (?,?,?)", (status_id, viewer_id, _now()))
 
-    def create_group(self, name, owner_id, member_ids):
+    def create_group(self, name, owner_id, member_ids, description=""):
         now = _now()
+        desc = (description or "").strip()[:160]
         with self._connection() as conn:
-            cur = conn.execute("INSERT INTO chat_groups (name, owner_id, created_at) VALUES (?,?,?)", (name.strip()[:80], owner_id, now))
+            cur = conn.execute(
+                "INSERT INTO chat_groups (name, description, owner_id, created_at) VALUES (?,?,?,?)",
+                (name.strip()[:80], desc or None, owner_id, now),
+            )
             gid = int(cur.lastrowid)
             for uid in set(member_ids) | {owner_id}:
                 conn.execute(
@@ -1950,6 +2178,32 @@ class SqliteDatabase:
                     (gid, uid, "admin" if uid == owner_id else "member", now),
                 )
             return gid
+
+    def set_group_avatar(self, group_id, avatar_media_id):
+        with self._connection() as conn:
+            conn.execute(
+                "UPDATE chat_groups SET avatar_media_id = ? WHERE id = ?",
+                (avatar_media_id, group_id),
+            )
+
+    def get_group(self, group_id):
+        with self._connection() as conn:
+            g = conn.execute("SELECT * FROM chat_groups WHERE id = ?", (group_id,)).fetchone()
+            if not g:
+                return None
+            members = conn.execute(
+                "SELECT u.id, u.username, u.display_name, m.role FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?",
+                (group_id,),
+            ).fetchall()
+            keys = g.keys() if hasattr(g, "keys") else []
+            return {
+                "id": g["id"],
+                "name": g["name"],
+                "description": (g["description"] if "description" in keys else None) or "",
+                "owner_id": g["owner_id"],
+                "avatar_media_id": g["avatar_media_id"] if "avatar_media_id" in keys else None,
+                "members": [dict(m) for m in members],
+            }
 
     def list_groups_for_user(self, user_id):
         with self._connection() as conn:
@@ -1963,7 +2217,17 @@ class SqliteDatabase:
                     "SELECT u.id, u.username, u.display_name, m.role FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?",
                     (g["id"],),
                 ).fetchall()
-                out.append({"id": g["id"], "name": g["name"], "owner_id": g["owner_id"], "members": [dict(m) for m in members]})
+                keys = g.keys() if hasattr(g, "keys") else []
+                out.append(
+                    {
+                        "id": g["id"],
+                        "name": g["name"],
+                        "description": (g["description"] if "description" in keys else None) or "",
+                        "owner_id": g["owner_id"],
+                        "avatar_media_id": g["avatar_media_id"] if "avatar_media_id" in keys else None,
+                        "members": [dict(m) for m in members],
+                    }
+                )
             return out
 
     def group_member_ids(self, group_id):

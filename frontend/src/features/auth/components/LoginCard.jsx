@@ -17,8 +17,8 @@ export default function LoginCard({
   onGoogleError,
 }) {
   return (
-    <section className="cl-login-card" aria-labelledby="login-card-title">
-      <div className="cl-login-icon" aria-hidden="true">
+    <section className="cl-login-card cl-motion-scale-in" aria-labelledby="login-card-title">
+      <div className="cl-login-icon cl-float-slow" aria-hidden="true">
         <ShieldLockIcon className="cl-login-icon-svg" />
       </div>
       <header className="cl-login-head">
@@ -26,7 +26,7 @@ export default function LoginCard({
         <p>Sign in to continue to your encrypted inbox and private chats.</p>
       </header>
 
-      <form className="cl-login-form" onSubmit={onSubmit} noValidate>
+      <form className="cl-login-form cl-stagger" onSubmit={onSubmit} noValidate>
         {formError ? (
           <div className="cl-alert" role="alert">
             {formError}
@@ -54,7 +54,7 @@ export default function LoginCard({
           forgotLinkTo="/forgot-password"
         />
 
-        <button className="cl-btn primary" type="submit" disabled={busy}>
+        <button className="cl-btn primary cl-pressable cl-focus-ring" type="submit" disabled={busy}>
           <svg className="cl-btn-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path
               d="M10 17h7.25A1.75 1.75 0 0 0 19 15.25v-6.5A1.75 1.75 0 0 0 17.25 7H10M13.5 12H4.5m0 0 2.75-2.75M4.5 12l2.75 2.75"
@@ -68,7 +68,7 @@ export default function LoginCard({
         </button>
 
         <button
-          className="cl-btn secondary"
+          className="cl-btn secondary cl-pressable cl-focus-ring"
           type="button"
           onClick={onCreateAccount}
           disabled={busy}

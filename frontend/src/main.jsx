@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "@/app/App.jsx";
 import "@/shared/styles/global.css";
 import "@/shared/styles/light-theme.css";
+import "@/shared/styles/ai-theme-overrides.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
